@@ -149,7 +149,7 @@ export const DELIVERY_AREAS: readonly string[] = [
   "Tamla",
   "Daragoan",
   "Subba Goan",
-  "Assam Lingzey Se Sec School area",
+  "Assam Lingzey Sr Sec Area",
   "Sicun area",
   "TRI area",
   "Zero Point",

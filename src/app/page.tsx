@@ -19,6 +19,7 @@ import {
   Send,
   ShoppingBag,
   Trash2,
+  Zap,
 } from "lucide-react";
 import {
   DOMINOS_CATEGORIES,
@@ -28,6 +29,12 @@ import {
   BRAND_OPTIONS,
   BrandOption,
   DELIVERY_AREAS,
+  EMERGENCY_ITEM_CATEGORIES,
+  EMERGENCY_PAYMENT_OPTIONS,
+  EMERGENCY_URGENCY_OPTIONS,
+  EmergencyItemCategory,
+  EmergencyPaymentHandling,
+  EmergencyUrgency,
   OrderPaymentType,
   SUPPORT_CONTACT,
   WHATSAPP_FULL_DIGITS,
@@ -73,6 +80,19 @@ export default function HomePage() {
   ]);
   const [dominosNotes, setDominosNotes] = useState("");
 
+  // Emergency Courier Drop Fields
+  const [emergencyCategory, setEmergencyCategory] =
+    useState<EmergencyItemCategory>(EMERGENCY_ITEM_CATEGORIES[0]);
+  const [emergencyUrgency, setEmergencyUrgency] = useState<EmergencyUrgency>(
+    EMERGENCY_URGENCY_OPTIONS[0]
+  );
+  const [emergencyPickupFrom, setEmergencyPickupFrom] = useState("");
+  const [emergencyItemDetails, setEmergencyItemDetails] = useState("");
+  const [emergencyPaymentHandling, setEmergencyPaymentHandling] =
+    useState<EmergencyPaymentHandling>(EMERGENCY_PAYMENT_OPTIONS[0]);
+  const [emergencyCashAmount, setEmergencyCashAmount] = useState("");
+  const [emergencyReceiverInfo, setEmergencyReceiverInfo] = useState("");
+
   // Customer & Delivery Location
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
@@ -91,6 +111,7 @@ export default function HomePage() {
   const [copiedMessage, setCopiedMessage] = useState(false);
 
   const isDominos = brand === "Domino's";
+  const isEmergency = brand === "Emergency Courier Drop";
   const selectedBrandInfo = BRAND_OPTIONS.find((b) => b.value === brand);
   const cleanPhonePreview = customerPhone.replace(/\D/g, "");
 
@@ -182,6 +203,15 @@ export default function HomePage() {
       }
     }
 
+    if (isEmergency) {
+      if (emergencyPickupFrom.trim().length < 3) {
+        return "Please enter where our rider should pick up the urgent item.";
+      }
+      if (emergencyItemDetails.trim().length < 3) {
+        return "Please describe what needs to be dropped urgently (e.g., medicines, keys, documents).";
+      }
+    }
+
     if (customerName.trim().length < 2) {
       return "Please enter your full name so our rider knows who to ask for.";
     }
@@ -234,6 +264,23 @@ export default function HomePage() {
       if (dominosNotes.trim()) {
         lines.push(`*Extra Instructions:* ${dominosNotes.trim()}`);
       }
+    } else if (isEmergency) {
+      lines.push("*URGENT: EMERGENCY COURIER DROP*");
+      lines.push(`*Priority:* ${emergencyUrgency}`);
+      lines.push(`*Item Category:* ${emergencyCategory}`);
+      lines.push(`*Item Details:* ${emergencyItemDetails.trim()}`);
+      lines.push(`*Pickup From:* ${emergencyPickupFrom.trim()}`);
+      const cashClean = emergencyCashAmount.trim();
+      const cashLine =
+        emergencyPaymentHandling === "Prepaid / No Cash Needed"
+          ? emergencyPaymentHandling
+          : cashClean
+          ? `${emergencyPaymentHandling} (₹${cashClean})`
+          : emergencyPaymentHandling;
+      lines.push(`*Cash Handling:* ${cashLine}`);
+      if (emergencyReceiverInfo.trim()) {
+        lines.push(`*Receiver Contact:* ${emergencyReceiverInfo.trim()}`);
+      }
     } else {
       lines.push("*NEW ONLINE ORDER PICKUP REQUEST*");
       lines.push(`*Brand / Store:* ${brand}`);
@@ -251,9 +298,13 @@ export default function HomePage() {
     }
 
     lines.push("");
-    lines.push(`*Customer Name:* ${customerName.trim()}`);
+    lines.push(
+      `*${isEmergency ? "Booked By" : "Customer Name"}:* ${customerName.trim()}`
+    );
     lines.push(`*Phone / WhatsApp:* ${cleanPhonePreview}`);
-    lines.push(`*Address Area:* ${deliveryArea}`);
+    lines.push(
+      `*${isEmergency ? "Drop-off Area" : "Address Area"}:* ${deliveryArea}`
+    );
     if (landmarkDetails.trim()) {
       lines.push(`*House / Landmark:* ${landmarkDetails.trim()}`);
     }
@@ -294,6 +345,13 @@ export default function HomePage() {
     setParcelNote("");
     setDominosItems([createDefaultDominosItem()]);
     setDominosNotes("");
+    setEmergencyCategory(EMERGENCY_ITEM_CATEGORIES[0]);
+    setEmergencyUrgency(EMERGENCY_URGENCY_OPTIONS[0]);
+    setEmergencyPickupFrom("");
+    setEmergencyItemDetails("");
+    setEmergencyPaymentHandling(EMERGENCY_PAYMENT_OPTIONS[0]);
+    setEmergencyCashAmount("");
+    setEmergencyReceiverInfo("");
     setCustomerName("");
     setCustomerPhone("");
     setDeliveryArea(DELIVERY_AREAS[0]);
@@ -464,8 +522,9 @@ export default function HomePage() {
                 Request a Hill Delivery
               </h2>
               <p className="mt-2 max-w-2xl text-lg text-[#475569]">
-                Select your online store or Domino&apos;s order, choose your
-                delivery area, and send directly to our WhatsApp dispatch.
+                Select your online store (including Meesho), Domino&apos;s order,
+                or an emergency courier drop, choose your delivery area, and
+                send directly to our WhatsApp dispatch.
               </p>
             </div>
 
@@ -503,13 +562,18 @@ export default function HomePage() {
                           className="h-5 w-5 text-[#059669]"
                           aria-hidden="true"
                         />
+                      ) : isEmergency ? (
+                        <Zap
+                          className="h-5 w-5 text-[#D97706]"
+                          aria-hidden="true"
+                        />
                       ) : (
                         <ShoppingBag
                           className="h-5 w-5 text-[#059669]"
                           aria-hidden="true"
                         />
                       )}
-                      <span>Brand / Online Store</span>
+                      <span>Brand / Service Type</span>
                     </label>
 
                     <select
@@ -529,19 +593,31 @@ export default function HomePage() {
                     <div className="mt-3 flex flex-wrap gap-2">
                       {BRAND_OPTIONS.map((opt) => {
                         const active = brand === opt.value;
+                        const isEmergencyOpt =
+                          opt.value === "Emergency Courier Drop";
                         return (
                           <button
                             key={opt.value}
                             type="button"
                             onClick={() => setBrand(opt.value)}
                             aria-pressed={active}
-                            className={`min-h-[44px] rounded-xl border-2 px-3.5 py-1.5 text-lg font-bold transition-all ${
+                            className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border-2 px-3.5 py-1.5 text-lg font-bold transition-all ${
                               active
-                                ? "border-[#059669] bg-[#ECFDF5] text-[#047857]"
+                                ? isEmergencyOpt
+                                  ? "border-[#D97706] bg-[#FFFBEB] text-[#B45309]"
+                                  : "border-[#059669] bg-[#ECFDF5] text-[#047857]"
+                                : isEmergencyOpt
+                                ? "border-[#FDE68A] bg-[#FFFBEB]/60 text-[#B45309] hover:border-[#D97706]"
                                 : "border-[#E2E8F0] bg-white text-[#475569] hover:border-[#CBD5E1] hover:text-[#0F172A]"
                             }`}
                           >
-                            {opt.label}
+                            {isEmergencyOpt && (
+                              <Zap
+                                className="h-4 w-4 shrink-0"
+                                aria-hidden="true"
+                              />
+                            )}
+                            <span>{opt.label}</span>
                           </button>
                         );
                       })}
@@ -813,6 +889,187 @@ export default function HomePage() {
                         />
                       </div>
                     </div>
+                  ) : isEmergency ? (
+                    /* CONDITIONAL: EMERGENCY COURIER DROP CONFIGURATOR */
+                    <div className="mt-6 space-y-4 rounded-2xl border-2 border-[#FDE68A] bg-[#FFFBEB]/60 p-4 sm:p-5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="flex items-center gap-2 text-lg font-extrabold text-[#0F172A]">
+                          <Zap
+                            className="h-5 w-5 text-[#D97706]"
+                            aria-hidden="true"
+                          />
+                          <span>Emergency Courier Drop Details</span>
+                        </p>
+                        <span className="rounded-full border border-[#D97706] bg-white px-3 py-0.5 text-sm font-bold text-[#B45309]">
+                          Priority Dispatch
+                        </span>
+                      </div>
+
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <div>
+                          <label
+                            htmlFor="emergency-category-select"
+                            className="mb-1.5 block text-lg font-bold text-[#0F172A]"
+                          >
+                            What Are You Sending?
+                          </label>
+                          <select
+                            id="emergency-category-select"
+                            value={emergencyCategory}
+                            onChange={(e) =>
+                              setEmergencyCategory(
+                                e.target.value as EmergencyItemCategory
+                              )
+                            }
+                            className="min-h-[52px] w-full rounded-xl border-2 border-[#E2E8F0] bg-white px-3.5 py-2.5 text-lg font-semibold text-[#0F172A] focus:border-[#059669]"
+                          >
+                            {EMERGENCY_ITEM_CATEGORIES.map((cat) => (
+                              <option key={cat} value={cat}>
+                                {cat}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label
+                            htmlFor="emergency-urgency-select"
+                            className="mb-1.5 block text-lg font-bold text-[#0F172A]"
+                          >
+                            Urgency Level
+                          </label>
+                          <select
+                            id="emergency-urgency-select"
+                            value={emergencyUrgency}
+                            onChange={(e) =>
+                              setEmergencyUrgency(
+                                e.target.value as EmergencyUrgency
+                              )
+                            }
+                            className="min-h-[52px] w-full rounded-xl border-2 border-[#D97706] bg-white px-3.5 py-2.5 text-lg font-bold text-[#92400E] focus:border-[#059669]"
+                          >
+                            {EMERGENCY_URGENCY_OPTIONS.map((urg) => (
+                              <option key={urg} value={urg}>
+                                {urg}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="emergency-pickup-input"
+                          className="mb-1.5 block text-lg font-bold text-[#0F172A]"
+                        >
+                          Pickup From (Exact Shop, Hub, or Locality)
+                        </label>
+                        <input
+                          id="emergency-pickup-input"
+                          type="text"
+                          value={emergencyPickupFrom}
+                          onChange={(e) =>
+                            setEmergencyPickupFrom(e.target.value)
+                          }
+                          placeholder="e.g., Singtam Medical Hall or Sahil niwas Main Gate"
+                          className="min-h-[54px] w-full rounded-xl border-2 border-[#E2E8F0] bg-white px-4 py-3 text-lg font-medium text-[#0F172A] placeholder:text-[#64748B] focus:border-[#059669]"
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="emergency-details-input"
+                          className="mb-1.5 block text-lg font-bold text-[#0F172A]"
+                        >
+                          Item Description
+                        </label>
+                        <input
+                          id="emergency-details-input"
+                          type="text"
+                          value={emergencyItemDetails}
+                          onChange={(e) =>
+                            setEmergencyItemDetails(e.target.value)
+                          }
+                          placeholder="e.g., Prescription medicine bag, house keys, or urgent envelope"
+                          className="min-h-[54px] w-full rounded-xl border-2 border-[#E2E8F0] bg-white px-4 py-3 text-lg font-medium text-[#0F172A] placeholder:text-[#64748B] focus:border-[#059669]"
+                        />
+                      </div>
+
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <div>
+                          <label
+                            htmlFor="emergency-payment-select"
+                            className="mb-1.5 block text-lg font-bold text-[#0F172A]"
+                          >
+                            Cash / Payment Handling
+                          </label>
+                          <select
+                            id="emergency-payment-select"
+                            value={emergencyPaymentHandling}
+                            onChange={(e) =>
+                              setEmergencyPaymentHandling(
+                                e.target.value as EmergencyPaymentHandling
+                              )
+                            }
+                            className="min-h-[52px] w-full rounded-xl border-2 border-[#E2E8F0] bg-white px-3.5 py-2.5 text-lg font-semibold text-[#0F172A] focus:border-[#059669]"
+                          >
+                            {EMERGENCY_PAYMENT_OPTIONS.map((opt) => (
+                              <option key={opt} value={opt}>
+                                {opt}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        {emergencyPaymentHandling !==
+                          "Prepaid / No Cash Needed" && (
+                          <div>
+                            <label
+                              htmlFor="emergency-cash-input"
+                              className="mb-1.5 block text-lg font-bold text-[#92400E]"
+                            >
+                              Amount in ₹ (Optional)
+                            </label>
+                            <div className="relative">
+                              <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-xl font-extrabold text-[#0F172A]">
+                                ₹
+                              </span>
+                              <input
+                                id="emergency-cash-input"
+                                type="number"
+                                inputMode="numeric"
+                                min={0}
+                                value={emergencyCashAmount}
+                                onChange={(e) =>
+                                  setEmergencyCashAmount(e.target.value)
+                                }
+                                placeholder="500"
+                                className="min-h-[52px] w-full rounded-xl border-2 border-[#D97706] bg-white pl-10 pr-4 text-xl font-bold tabular-nums text-[#0F172A] placeholder:font-medium placeholder:text-[#94A3B8]"
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="emergency-receiver-input"
+                          className="mb-1.5 block text-lg font-bold text-[#0F172A]"
+                        >
+                          Receiver Name &amp; Phone (Optional if different)
+                        </label>
+                        <input
+                          id="emergency-receiver-input"
+                          type="text"
+                          value={emergencyReceiverInfo}
+                          onChange={(e) =>
+                            setEmergencyReceiverInfo(e.target.value)
+                          }
+                          placeholder="e.g., Dawa Lepcha - 9800011223"
+                          className="min-h-[52px] w-full rounded-xl border-2 border-[#E2E8F0] bg-white px-4 py-2.5 text-lg font-medium text-[#0F172A] placeholder:text-[#64748B] focus:border-[#059669]"
+                        />
+                      </div>
+                    </div>
                   ) : (
                     /* CONDITIONAL: NON-DOMINO'S PREPAID / POSTPAID */
                     <div className="mt-6 space-y-4 rounded-2xl border-2 border-[#E2E8F0] bg-[#F8FAFC] p-4 sm:p-5">
@@ -899,7 +1156,7 @@ export default function HomePage() {
                         02
                       </span>
                       <h3 className="text-2xl font-extrabold tracking-tight text-[#0F172A]">
-                        Delivery Address
+                        {isEmergency ? "Drop-off Address" : "Delivery Address"}
                       </h3>
                     </div>
                     <span className="text-lg font-semibold text-[#475569]">
@@ -1078,21 +1335,27 @@ export default function HomePage() {
                     <h3 className="text-xl font-extrabold tracking-tight">
                       Live Order Ticket
                     </h3>
-                    <span className="rounded-full bg-[#059669] px-3 py-0.5 text-sm font-bold">
-                      WhatsApp Direct
+                    <span
+                      className={`rounded-full px-3 py-0.5 text-sm font-bold ${
+                        isEmergency ? "bg-[#D97706]" : "bg-[#059669]"
+                      }`}
+                    >
+                      {isEmergency ? "Urgent Priority" : "WhatsApp Direct"}
                     </span>
                   </div>
 
                   <div className="space-y-5 p-6">
                     {/* Brand Row */}
                     <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3.5">
-                      <span className="text-lg text-[#475569]">Order From</span>
-                      <span className="text-lg font-extrabold text-[#0F172A]">
+                      <span className="text-lg text-[#475569]">
+                        {isEmergency ? "Service" : "Order From"}
+                      </span>
+                      <span className="text-right text-lg font-extrabold text-[#0F172A]">
                         {brand}
                       </span>
                     </div>
 
-                    {/* Items or Payment Status */}
+                    {/* Items, Emergency Details, or Payment Status */}
                     {isDominos ? (
                       <div className="border-b border-[#E2E8F0] pb-4">
                         <p className="mb-2.5 text-lg font-bold text-[#475569]">
@@ -1117,6 +1380,47 @@ export default function HomePage() {
                             </li>
                           ))}
                         </ul>
+                      </div>
+                    ) : isEmergency ? (
+                      <div className="space-y-2 border-b border-[#E2E8F0] pb-4 text-lg">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[#475569]">Priority</span>
+                          <span className="rounded-full border border-[#FDE68A] bg-[#FFFBEB] px-3 py-0.5 font-bold text-[#B45309]">
+                            {emergencyUrgency}
+                          </span>
+                        </div>
+                        <div className="flex items-start justify-between gap-3">
+                          <span className="shrink-0 text-[#475569]">Item</span>
+                          <span className="text-right font-bold text-[#0F172A]">
+                            {emergencyItemDetails.trim() || emergencyCategory}
+                          </span>
+                        </div>
+                        <div className="flex items-start justify-between gap-3">
+                          <span className="shrink-0 text-[#475569]">
+                            Pickup
+                          </span>
+                          <span
+                            className={`text-right font-bold ${
+                              emergencyPickupFrom.trim()
+                                ? "text-[#0F172A]"
+                                : "text-[#94A3B8]"
+                            }`}
+                          >
+                            {emergencyPickupFrom.trim() ||
+                              "Enter pickup point"}
+                          </span>
+                        </div>
+                        <div className="flex items-start justify-between gap-3">
+                          <span className="shrink-0 text-[#475569]">Cash</span>
+                          <span className="text-right font-bold text-[#0F172A]">
+                            {emergencyPaymentHandling}
+                            {emergencyPaymentHandling !==
+                              "Prepaid / No Cash Needed" &&
+                            emergencyCashAmount.trim()
+                              ? ` · ₹${emergencyCashAmount.trim()}`
+                              : ""}
+                          </span>
+                        </div>
                       </div>
                     ) : (
                       <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3.5">

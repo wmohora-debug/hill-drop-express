@@ -4,9 +4,26 @@ export type BrandOption =
   | "Nykaa"
   | "Myntra"
   | "Ajio"
-  | "Domino's";
+  | "Meesho"
+  | "Domino's"
+  | "Emergency Courier Drop";
 
 export type OrderPaymentType = "Prepaid" | "Postpaid";
+
+export type EmergencyItemCategory =
+  | "Medicines / Medical"
+  | "Urgent Documents / Keys"
+  | "Important Parcel / Box"
+  | "Other Urgent Item";
+
+export type EmergencyUrgency =
+  | "Immediate Dispatch (ASAP)"
+  | "Within 1–2 Hours";
+
+export type EmergencyPaymentHandling =
+  | "Prepaid / No Cash Needed"
+  | "Collect Cash at Drop"
+  | "Pay at Pickup";
 
 export type ParcelType = "Amazon / Flipkart" | "Domino's / Food" | "Other";
 
@@ -90,14 +107,14 @@ export interface DeliveryDataAdapter {
  * Single place to update the business WhatsApp / support phone number.
  * Change `WHATSAPP_LOCAL_NUMBER` here whenever you switch numbers.
  */
-export const WHATSAPP_LOCAL_NUMBER = "6297051467";
+export const WHATSAPP_LOCAL_NUMBER = "9933018508";
 export const WHATSAPP_COUNTRY_CODE = "91";
 export const WHATSAPP_FULL_DIGITS = `${WHATSAPP_COUNTRY_CODE}${WHATSAPP_LOCAL_NUMBER}`;
 
 export const SUPPORT_CONTACT = {
   serviceName: "HillDrop Express",
   tagline: "Online Order & Domino's Hill Pickup Service",
-  phoneDisplay: "+91 62970 51467",
+  phoneDisplay: "+91 99330 18508",
   phoneDigits: WHATSAPP_FULL_DIGITS,
   telHref: `tel:+${WHATSAPP_FULL_DIGITS}`,
   whatsappHref: `https://wa.me/${WHATSAPP_FULL_DIGITS}?text=${encodeURIComponent(
@@ -136,10 +153,38 @@ export const BRAND_OPTIONS: {
     hint: "Ajio fashion & footwear parcel",
   },
   {
+    value: "Meesho",
+    label: "Meesho",
+    hint: "Meesho online shopping & fashion parcel",
+  },
+  {
     value: "Domino's",
     label: "Domino's",
     hint: "Fresh Domino's pizza, sides, drinks & desserts",
   },
+  {
+    value: "Emergency Courier Drop",
+    label: "Emergency Courier Drop",
+    hint: "Priority pickup & drop for medicines, documents, keys, or urgent parcels",
+  },
+];
+
+export const EMERGENCY_ITEM_CATEGORIES: readonly EmergencyItemCategory[] = [
+  "Medicines / Medical",
+  "Urgent Documents / Keys",
+  "Important Parcel / Box",
+  "Other Urgent Item",
+];
+
+export const EMERGENCY_URGENCY_OPTIONS: readonly EmergencyUrgency[] = [
+  "Immediate Dispatch (ASAP)",
+  "Within 1–2 Hours",
+];
+
+export const EMERGENCY_PAYMENT_OPTIONS: readonly EmergencyPaymentHandling[] = [
+  "Prepaid / No Cash Needed",
+  "Collect Cash at Drop",
+  "Pay at Pickup",
 ];
 
 export const DELIVERY_AREAS: readonly string[] = [

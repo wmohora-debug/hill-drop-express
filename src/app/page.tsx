@@ -3,9 +3,10 @@
 import React, { useState } from "react";
 import {
   AlertCircle,
+  ArrowLeft,
+  ArrowRight,
   Check,
   CheckCircle2,
-  ChevronRight,
   Copy,
   ExternalLink,
   Loader2,
@@ -16,11 +17,15 @@ import {
   Phone,
   Pizza,
   Plus,
+  Search,
   Send,
   ShoppingBag,
   Trash2,
+  X,
   Zap,
 } from "lucide-react";
+import { DominosItemImage } from "@/components/DominosItemImage";
+import { DominosMenuModal } from "@/components/DominosMenuModal";
 import {
   DOMINOS_CATEGORIES,
   DOMINOS_CRUST_OPTIONS,
@@ -51,21 +56,28 @@ interface DominosOrderItem {
 }
 
 const CUSTOM_ITEM_VALUE = "__CUSTOM__";
+const TOTAL_DOMINOS_ITEMS = DOMINOS_CATEGORIES.reduce(
+  (sum, category) => sum + category.items.length,
+  0
+);
 
 function createDefaultDominosItem(): DominosOrderItem {
   const firstCategory = DOMINOS_CATEGORIES[0];
   return {
     id: `dom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     categoryId: firstCategory.id,
-    itemName: firstCategory.items[0],
+    itemName: firstCategory.items[0].name,
     customItemName: "",
     size: firstCategory.availableSizes[1] ?? firstCategory.availableSizes[0],
-    crust: DOMINOS_CRUST_OPTIONS[0],
+    crust: firstCategory.defaultCrust ?? DOMINOS_CRUST_OPTIONS[0],
     quantity: 1,
   };
 }
 
 export default function HomePage() {
+  // Mobile 2-step navigation (1 = Order Details, 2 = Address & Send)
+  const [step, setStep] = useState<1 | 2>(1);
+
   // Order Source & Details
   const [brand, setBrand] = useState<BrandOption>("Flipkart");
 
@@ -79,6 +91,7 @@ export default function HomePage() {
     createDefaultDominosItem(),
   ]);
   const [dominosNotes, setDominosNotes] = useState("");
+  const [menuModalItemId, setMenuModalItemId] = useState<string | null>(null);
 
   // Emergency Courier Drop Fields
   const [emergencyCategory, setEmergencyCategory] =
@@ -112,7 +125,6 @@ export default function HomePage() {
 
   const isDominos = brand === "Domino's";
   const isEmergency = brand === "Emergency Courier Drop";
-  const selectedBrandInfo = BRAND_OPTIONS.find((b) => b.value === brand);
   const cleanPhonePreview = customerPhone.replace(/\D/g, "");
 
   function handleDominosCategoryChange(itemId: string, nextCategoryId: string) {
@@ -125,11 +137,41 @@ export default function HomePage() {
           ? {
               ...item,
               categoryId: category.id,
-              itemName: category.items[0],
+              itemName: category.items[0].name,
               customItemName: "",
               size: category.availableSizes[0],
               crust: category.hasSizeAndCrust
-                ? item.crust || DOMINOS_CRUST_OPTIONS[0]
+                ? category.defaultCrust ??
+                  (item.crust || DOMINOS_CRUST_OPTIONS[0])
+                : "",
+            }
+          : item
+      )
+    );
+  }
+
+  function handleSelectFromMenuModal(
+    itemId: string,
+    categoryId: string,
+    itemName: string
+  ) {
+    const category =
+      DOMINOS_CATEGORIES.find((c) => c.id === categoryId) ??
+      DOMINOS_CATEGORIES[0];
+    setDominosItems((prev) =>
+      prev.map((item) =>
+        item.id === itemId
+          ? {
+              ...item,
+              categoryId: category.id,
+              itemName,
+              customItemName: "",
+              size: category.availableSizes.includes(item.size)
+                ? item.size
+                : category.availableSizes[0],
+              crust: category.hasSizeAndCrust
+                ? category.defaultCrust ??
+                  (item.crust || DOMINOS_CRUST_OPTIONS[0])
                 : "",
             }
           : item
@@ -161,7 +203,7 @@ export default function HomePage() {
 
     if (typeof window === "undefined" || !("geolocation" in navigator)) {
       setGpsError(
-        "GPS is not supported on this device. Your selected area and landmark are enough."
+        "GPS is not supported on this phone. Area + landmark are enough."
       );
       return;
     }
@@ -178,19 +220,17 @@ export default function HomePage() {
         setIsLocating(false);
         if (err.code === err.PERMISSION_DENIED) {
           setGpsError(
-            "Location permission is blocked in your browser. Allow it in site settings, or just add a house landmark above."
+            "Location is blocked. Allow it in browser settings or just add a landmark."
           );
         } else {
-          setGpsError(
-            "Unable to detect GPS right now. Please add your landmark above."
-          );
+          setGpsError("Could not detect GPS right now. Please type a landmark.");
         }
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
     );
   }
 
-  function validateForm(): string | null {
+  function validateStepOne(): string | null {
     if (isDominos) {
       for (let i = 0; i < dominosItems.length; i++) {
         const entry = dominosItems[i];
@@ -208,23 +248,48 @@ export default function HomePage() {
         return "Please enter where our rider should pick up the urgent item.";
       }
       if (emergencyItemDetails.trim().length < 3) {
-        return "Please describe what needs to be dropped urgently (e.g., medicines, keys, documents).";
+        return "Please describe what needs to be dropped urgently.";
       }
     }
 
-    if (customerName.trim().length < 2) {
-      return "Please enter your full name so our rider knows who to ask for.";
-    }
+    return null;
+  }
 
+  function validateStepTwo(): string | null {
+    if (customerName.trim().length < 2) {
+      return "Please enter your name so our rider knows who to ask for.";
+    }
     if (cleanPhonePreview.length !== 10) {
       return "Please enter a valid 10-digit mobile or WhatsApp number.";
     }
-
     if (!deliveryArea.trim()) {
-      return "Please select your delivery area from the address dropdown.";
+      return "Please select your delivery area.";
     }
-
     return null;
+  }
+
+  function handleNextStep() {
+    setFormError(null);
+    const error = validateStepOne();
+    if (error) {
+      setFormError(error);
+      return;
+    }
+    setStep(2);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function handleSwitchStep(target: 1 | 2) {
+    setFormError(null);
+    if (target === 2) {
+      const error = validateStepOne();
+      if (error) {
+        setFormError(error);
+        return;
+      }
+    }
+    setStep(target);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   function getResolvedDominosSummaryLines() {
@@ -319,9 +384,16 @@ export default function HomePage() {
     e.preventDefault();
     setFormError(null);
 
-    const error = validateForm();
-    if (error) {
-      setFormError(error);
+    const step1Err = validateStepOne();
+    if (step1Err) {
+      setStep(1);
+      setFormError(step1Err);
+      return;
+    }
+
+    const step2Err = validateStepTwo();
+    if (step2Err) {
+      setFormError(step2Err);
       return;
     }
 
@@ -339,12 +411,14 @@ export default function HomePage() {
 
   function handleResetForm() {
     setSubmittedPayload(null);
+    setStep(1);
     setBrand("Flipkart");
     setPaymentType("Prepaid");
     setCodAmountInput("");
     setParcelNote("");
     setDominosItems([createDefaultDominosItem()]);
     setDominosNotes("");
+    setMenuModalItemId(null);
     setEmergencyCategory(EMERGENCY_ITEM_CATEGORIES[0]);
     setEmergencyUrgency(EMERGENCY_URGENCY_OPTIONS[0]);
     setEmergencyPickupFrom("");
@@ -373,108 +447,111 @@ export default function HomePage() {
 
   const resolvedDominosPreview = getResolvedDominosSummaryLines();
 
+  const compactOrderPreview = isDominos
+    ? `${resolvedDominosPreview
+        .map((i) => `${i.quantity}x ${i.itemName} (${i.size})`)
+        .join(", ")}`
+    : isEmergency
+    ? `${emergencyItemDetails.trim() || emergencyCategory} · From ${
+        emergencyPickupFrom.trim() || "Pickup"
+      }`
+    : `${brand} · ${paymentType}${
+        paymentType === "Postpaid" && codAmountInput.trim()
+          ? ` (₹${codAmountInput.trim()})`
+          : ""
+      }`;
+
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A]">
-      {/* Sticky SaaS Top Navigation */}
-      <header className="sticky top-0 z-30 border-b-2 border-[#E2E8F0] bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <div className="flex items-center gap-3.5">
+    <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col bg-[#F8FAFC] text-[#0F172A] sm:border-x sm:border-[#E2E8F0] sm:shadow-sm">
+      {/* Compact Sticky Mobile Top Bar */}
+      <header className="sticky top-0 z-30 border-b border-[#E2E8F0] bg-white/95 px-4 py-2.5 backdrop-blur">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2.5">
             <img
               src="/logo.jpg"
               alt="HillDrop Express logo"
-              className="h-14 w-14 shrink-0 rounded-xl border border-[#E2E8F0] bg-white object-contain p-0.5 shadow-sm sm:h-16 sm:w-16"
+              className="h-11 w-11 shrink-0 rounded-xl border border-[#E2E8F0] bg-white object-contain p-0.5"
             />
-            <div>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="text-xl font-extrabold tracking-tight text-[#0F172A] sm:text-2xl">
-                  {SUPPORT_CONTACT.serviceName}
-                </h1>
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#A7F3D0] bg-[#ECFDF5] px-3 py-0.5 text-sm font-bold text-[#047857]">
-                  <span className="h-2 w-2 rounded-full bg-[#059669]" />
-                  Assam Lingzey
-                </span>
-              </div>
-              <p className="text-lg text-[#475569]">
-                {SUPPORT_CONTACT.tagline}
+            <div className="min-w-0">
+              <h1 className="truncate text-lg font-extrabold leading-tight text-[#0F172A]">
+                {SUPPORT_CONTACT.serviceName}
+              </h1>
+              <p className="truncate text-sm font-semibold text-[#047857]">
+                Assam Lingzey &amp; Nearby
               </p>
             </div>
           </div>
 
-          {/* 1-Tap Support Controls */}
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex shrink-0 items-center gap-2">
             <a
               href={SUPPORT_CONTACT.whatsappHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-xl border-2 border-[#E2E8F0] bg-white px-4 py-2.5 text-lg font-bold text-[#0F172A] transition-colors hover:border-[#059669] hover:bg-[#ECFDF5] hover:text-[#047857]"
+              aria-label="WhatsApp Support"
+              className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl border-2 border-[#E2E8F0] bg-white px-3 text-base font-bold text-[#0F172A] active:scale-[0.98]"
             >
               <MessageCircle
-                className="h-5 w-5 shrink-0 text-[#059669]"
+                className="h-5 w-5 text-[#059669]"
                 aria-hidden="true"
               />
-              <span>WhatsApp Help</span>
+              <span>Help</span>
             </a>
             <a
               href={SUPPORT_CONTACT.telHref}
-              aria-label={`Call Support ${SUPPORT_CONTACT.phoneDisplay}`}
-              className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-xl bg-[#059669] px-4 py-2.5 text-lg font-bold text-white shadow-sm transition-colors hover:bg-[#047857]"
+              aria-label={`Call ${SUPPORT_CONTACT.phoneDisplay}`}
+              className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl bg-[#059669] px-3.5 text-base font-bold text-white shadow-sm active:scale-[0.98]"
             >
-              <Phone className="h-5 w-5 shrink-0" aria-hidden="true" />
-              <span className="tabular-nums">{SUPPORT_CONTACT.phoneDisplay}</span>
+              <Phone className="h-4 w-4" aria-hidden="true" />
+              <span>Call</span>
             </a>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:py-10">
-        {submittedPayload ? (
-          /* Refined Order Dispatch Confirmation Screen */
+      {/* Main Content Area */}
+      {submittedPayload ? (
+        <main className="flex-1 px-4 py-5">
           <section
             aria-live="polite"
-            className="mx-auto max-w-3xl rounded-2xl border-2 border-[#E2E8F0] bg-white p-6 shadow-sm sm:p-10"
+            className="rounded-2xl border-2 border-[#E2E8F0] bg-white p-5 shadow-sm"
           >
-            <div className="flex flex-col items-start gap-4 border-b-2 border-[#E2E8F0] pb-6 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-center gap-4">
-                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#ECFDF5] text-[#059669]">
-                  <CheckCircle2 className="h-8 w-8" aria-hidden="true" />
-                </div>
-                <div>
-                  <span className="inline-block rounded-full bg-[#ECFDF5] px-3 py-0.5 text-sm font-bold uppercase tracking-wider text-[#047857]">
-                    Ready to Send
-                  </span>
-                  <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-[#0F172A] sm:text-3xl">
-                    Your Order Is Prepared for WhatsApp
-                  </h2>
-                </div>
+            <div className="flex items-center gap-3">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#ECFDF5] text-[#059669]">
+                <CheckCircle2 className="h-7 w-7" aria-hidden="true" />
+              </div>
+              <div>
+                <p className="text-sm font-bold uppercase tracking-wide text-[#047857]">
+                  Ready to Send
+                </p>
+                <h2 className="text-xl font-extrabold text-[#0F172A]">
+                  Order Prepared for WhatsApp
+                </h2>
               </div>
             </div>
 
-            <p className="mt-5 text-lg text-[#475569]">
-              WhatsApp has been opened to{" "}
+            <p className="mt-3 text-base text-[#475569]">
+              Tap below if WhatsApp didn&apos;t open automatically to{" "}
               <strong className="tabular-nums text-[#0F172A]">
                 {SUPPORT_CONTACT.phoneDisplay}
               </strong>
-              . Tap <strong>Send</strong> inside WhatsApp, or use the button
-              below if it didn&apos;t open automatically.
+              .
             </p>
 
-            {/* Primary & Secondary Actions */}
-            <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-              <a
-                href={submittedPayload.whatsappUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-[56px] flex-1 items-center justify-center gap-2.5 rounded-xl bg-[#059669] px-6 py-3.5 text-xl font-bold text-white shadow-sm transition-colors hover:bg-[#047857]"
-              >
-                <MessageCircle className="h-6 w-6" aria-hidden="true" />
-                <span>Open WhatsApp &amp; Send</span>
-              </a>
+            <a
+              href={submittedPayload.whatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-4 inline-flex min-h-[54px] w-full items-center justify-center gap-2 rounded-xl bg-[#059669] px-5 py-3 text-lg font-extrabold text-white shadow-sm active:scale-[0.99]"
+            >
+              <MessageCircle className="h-6 w-6" aria-hidden="true" />
+              <span>Open WhatsApp &amp; Send</span>
+            </a>
+
+            <div className="mt-3 grid grid-cols-2 gap-2.5">
               <button
                 type="button"
-                onClick={() =>
-                  void handleCopyMessage(submittedPayload.message)
-                }
-                className="inline-flex min-h-[56px] items-center justify-center gap-2 rounded-xl border-2 border-[#E2E8F0] bg-white px-5 py-3.5 text-lg font-bold text-[#0F172A] transition-colors hover:border-[#059669] hover:bg-[#F8FAFC]"
+                onClick={() => void handleCopyMessage(submittedPayload.message)}
+                className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border-2 border-[#E2E8F0] bg-white px-3 py-2 text-base font-bold text-[#0F172A]"
               >
                 {copiedMessage ? (
                   <>
@@ -487,75 +564,75 @@ export default function HomePage() {
                 ) : (
                   <>
                     <Copy className="h-5 w-5" aria-hidden="true" />
-                    <span>Copy Message</span>
+                    <span>Copy Text</span>
                   </>
                 )}
               </button>
-            </div>
 
-            {/* Structured Message Receipt Preview */}
-            <div className="mt-7 rounded-2xl border-2 border-[#E2E8F0] bg-[#F8FAFC] p-5 sm:p-6">
-              <p className="mb-3 text-lg font-bold text-[#0F172A]">
-                Message Summary
-              </p>
-              <pre className="whitespace-pre-wrap break-words font-sans text-lg leading-relaxed text-[#334155]">
-                {submittedPayload.message}
-              </pre>
-            </div>
-
-            <div className="mt-6 flex justify-end border-t-2 border-[#E2E8F0] pt-6">
               <button
                 type="button"
                 onClick={handleResetForm}
-                className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-xl border-2 border-[#E2E8F0] bg-white px-6 py-3 text-lg font-bold text-[#0F172A] transition-colors hover:bg-[#F8FAFC]"
+                className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border-2 border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-base font-bold text-[#0F172A]"
               >
                 <Package className="h-5 w-5" aria-hidden="true" />
-                <span>Place Another Order</span>
+                <span>New Order</span>
               </button>
             </div>
-          </section>
-        ) : (
-          <>
-            {/* Calm Editorial Intro */}
-            <div className="mb-8">
-              <h2 className="text-3xl font-extrabold tracking-tight text-[#0F172A] sm:text-4xl">
-                Request a Hill Delivery
-              </h2>
-              <p className="mt-2 max-w-2xl text-lg text-[#475569]">
-                Select your online store (including Meesho), Domino&apos;s order,
-                or an emergency courier drop, choose your delivery area, and
-                send directly to our WhatsApp dispatch.
+
+            <div className="mt-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
+              <p className="mb-1.5 text-sm font-bold uppercase tracking-wide text-[#475569]">
+                Message Preview
               </p>
+              <pre className="whitespace-pre-wrap break-words font-sans text-base leading-relaxed text-[#334155]">
+                {submittedPayload.message}
+              </pre>
             </div>
+          </section>
+        </main>
+      ) : (
+        <form
+          onSubmit={handleSubmit}
+          noValidate
+          className="flex flex-1 flex-col"
+        >
+          {/* Compact 2-Step Switcher Bar */}
+          <div className="border-b border-[#E2E8F0] bg-white px-4 py-2.5">
+            <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#F1F5F9] p-1">
+              <button
+                type="button"
+                onClick={() => handleSwitchStep(1)}
+                className={`min-h-[42px] rounded-lg px-3 py-1.5 text-base font-extrabold transition-all ${
+                  step === 1
+                    ? "bg-white text-[#0F172A] shadow-sm"
+                    : "text-[#475569]"
+                }`}
+              >
+                1. Order Details
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSwitchStep(2)}
+                className={`min-h-[42px] rounded-lg px-3 py-1.5 text-base font-extrabold transition-all ${
+                  step === 2
+                    ? "bg-white text-[#0F172A] shadow-sm"
+                    : "text-[#475569]"
+                }`}
+              >
+                2. Address &amp; Send
+              </button>
+            </div>
+          </div>
 
-            <form
-              onSubmit={handleSubmit}
-              noValidate
-              className="grid items-start gap-8 lg:grid-cols-12"
-            >
-              {/* LEFT COLUMN: Form Controls */}
-              <div className="space-y-6 lg:col-span-7">
-                {/* SECTION 1: Store / Brand & Item Details */}
-                <section className="rounded-2xl border-2 border-[#E2E8F0] bg-white p-6 shadow-sm sm:p-7">
-                  <div className="mb-5 flex items-center justify-between border-b border-[#E2E8F0] pb-4">
-                    <div className="flex items-center gap-3">
-                      <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-[#F1F5F9] text-lg font-extrabold text-[#0F172A] tabular-nums">
-                        01
-                      </span>
-                      <h3 className="text-2xl font-extrabold tracking-tight text-[#0F172A]">
-                        Order Details
-                      </h3>
-                    </div>
-                    <span className="text-lg font-semibold text-[#475569]">
-                      Required
-                    </span>
-                  </div>
-
-                  {/* Quick-select Brand Chips + Required Brand Dropdown */}
-                  <div>
+          {/* Step Content (Fits cleanly on mobile screen with minimal scrolling) */}
+          <main className="flex-1 px-4 py-4 pb-6">
+            {step === 1 ? (
+              <div className="space-y-4">
+                {/* Brand / Service Selector Card */}
+                <section className="min-w-0 overflow-hidden rounded-2xl border-2 border-[#E2E8F0] bg-white p-4 shadow-sm">
+                  <div className="mb-2 flex items-center justify-between gap-2">
                     <label
                       htmlFor="brand-select"
-                      className="mb-2.5 flex items-center gap-2 text-lg font-bold text-[#0F172A]"
+                      className="flex items-center gap-2 text-lg font-extrabold text-[#0F172A]"
                     >
                       {isDominos ? (
                         <Pizza
@@ -573,75 +650,43 @@ export default function HomePage() {
                           aria-hidden="true"
                         />
                       )}
-                      <span>Brand / Service Type</span>
+                      <span>Select Store / Service</span>
                     </label>
 
-                    <select
-                      id="brand-select"
-                      value={brand}
-                      onChange={(e) => setBrand(e.target.value as BrandOption)}
-                      className="min-h-[54px] w-full rounded-xl border-2 border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 text-lg font-bold text-[#0F172A] transition-colors focus:border-[#059669] focus:bg-white"
-                    >
-                      {BRAND_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-
-                    {/* Quick 1-Tap Brand Chips synced with dropdown */}
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      {BRAND_OPTIONS.map((opt) => {
-                        const active = brand === opt.value;
-                        const isEmergencyOpt =
-                          opt.value === "Emergency Courier Drop";
-                        return (
-                          <button
-                            key={opt.value}
-                            type="button"
-                            onClick={() => setBrand(opt.value)}
-                            aria-pressed={active}
-                            className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border-2 px-3.5 py-1.5 text-lg font-bold transition-all ${
-                              active
-                                ? isEmergencyOpt
-                                  ? "border-[#D97706] bg-[#FFFBEB] text-[#B45309]"
-                                  : "border-[#059669] bg-[#ECFDF5] text-[#047857]"
-                                : isEmergencyOpt
-                                ? "border-[#FDE68A] bg-[#FFFBEB]/60 text-[#B45309] hover:border-[#D97706]"
-                                : "border-[#E2E8F0] bg-white text-[#475569] hover:border-[#CBD5E1] hover:text-[#0F172A]"
-                            }`}
-                          >
-                            {isEmergencyOpt && (
-                              <Zap
-                                className="h-4 w-4 shrink-0"
-                                aria-hidden="true"
-                              />
-                            )}
-                            <span>{opt.label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {selectedBrandInfo && (
-                      <p className="mt-2.5 text-lg text-[#475569]">
-                        {selectedBrandInfo.hint}
-                      </p>
+                    {!isEmergency && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBrand("Emergency Courier Drop");
+                          setFormError(null);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-full border border-[#FDE68A] bg-[#FFFBEB] px-2.5 py-1 text-sm font-bold text-[#B45309]"
+                      >
+                        <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Emergency?</span>
+                      </button>
                     )}
                   </div>
 
-                  {/* CONDITIONAL: DOMINO'S CONFIGURATOR */}
-                  {isDominos ? (
-                    <div className="mt-6 space-y-4 rounded-2xl border-2 border-[#E2E8F0] bg-[#F8FAFC] p-4 sm:p-5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-lg font-extrabold text-[#0F172A]">
-                          Domino&apos;s Menu Selection
-                        </p>
-                        <span className="rounded-full border border-[#FDE68A] bg-[#FFFBEB] px-3 py-0.5 text-sm font-bold text-[#B45309]">
-                          Domino&apos;s India Categories
-                        </span>
-                      </div>
+                  <select
+                    id="brand-select"
+                    value={brand}
+                    onChange={(e) => {
+                      setBrand(e.target.value as BrandOption);
+                      setFormError(null);
+                    }}
+                    className="min-h-[52px] w-full rounded-xl border-2 border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-lg font-bold text-[#0F172A] focus:border-[#059669] focus:bg-white"
+                  >
+                    {BRAND_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
 
+                  {/* Conditional Forms Inside Same Compact Card */}
+                  {isDominos ? (
+                    <div className="mt-4 space-y-3 border-t border-[#E2E8F0] pt-4">
                       {dominosItems.map((entry, idx) => {
                         const currentCategory =
                           DOMINOS_CATEGORIES.find(
@@ -651,11 +696,11 @@ export default function HomePage() {
                         return (
                           <div
                             key={entry.id}
-                            className="space-y-4 rounded-xl border-2 border-[#E2E8F0] bg-white p-4 sm:p-5"
+                            className="min-w-0 space-y-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5"
                           >
-                            <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3">
-                              <span className="text-lg font-extrabold text-[#0F172A]">
-                                Item {idx + 1}
+                            <div className="flex items-center justify-between">
+                              <span className="text-base font-extrabold text-[#0F172A]">
+                                Domino&apos;s Item #{idx + 1}
                               </span>
                               {dominosItems.length > 1 && (
                                 <button
@@ -663,10 +708,10 @@ export default function HomePage() {
                                   onClick={() =>
                                     handleRemoveDominosItem(entry.id)
                                   }
-                                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-lg font-bold text-[#B45309] transition-colors hover:bg-[#FFFBEB]"
+                                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm font-bold text-[#B45309] hover:bg-[#FFFBEB]"
                                 >
                                   <Trash2
-                                    className="h-5 w-5"
+                                    className="h-4 w-4"
                                     aria-hidden="true"
                                   />
                                   <span>Remove</span>
@@ -674,12 +719,12 @@ export default function HomePage() {
                               )}
                             </div>
 
-                            <div className="grid gap-4 sm:grid-cols-2">
-                              {/* Category Dropdown */}
+                            {/* Category & Item stacked cleanly */}
+                            <div className="space-y-2.5">
                               <div>
                                 <label
                                   htmlFor={`dom-cat-${entry.id}`}
-                                  className="mb-1.5 block text-lg font-bold text-[#0F172A]"
+                                  className="mb-1 block text-base font-bold text-[#0F172A]"
                                 >
                                   Category
                                 </label>
@@ -692,7 +737,7 @@ export default function HomePage() {
                                       e.target.value
                                     )
                                   }
-                                  className="min-h-[52px] w-full rounded-xl border-2 border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-lg font-semibold text-[#0F172A] focus:border-[#059669] focus:bg-white"
+                                  className="min-h-[48px] w-full rounded-xl border-2 border-[#E2E8F0] bg-white px-3 py-2 text-base font-semibold text-[#0F172A] focus:border-[#059669]"
                                 >
                                   {DOMINOS_CATEGORIES.map((cat) => (
                                     <option key={cat.id} value={cat.id}>
@@ -702,16 +747,105 @@ export default function HomePage() {
                                 </select>
                               </div>
 
-                              {/* Item / Pizza Name Dropdown */}
                               <div>
-                                <label
-                                  htmlFor={`dom-item-${entry.id}`}
-                                  className="mb-1.5 block text-lg font-bold text-[#0F172A]"
-                                >
-                                  {currentCategory.hasSizeAndCrust
-                                    ? "Pizza Type"
-                                    : "Item Type"}
-                                </label>
+                                <div className="mb-1 flex items-center justify-between gap-2">
+                                  <label
+                                    htmlFor={`dom-item-${entry.id}`}
+                                    className="text-base font-bold text-[#0F172A]"
+                                  >
+                                    {currentCategory.hasSizeAndCrust
+                                      ? "Pizza / Item"
+                                      : "Item"}
+                                  </label>
+                                  <button
+                                    type="button"
+                                    onClick={() => setMenuModalItemId(entry.id)}
+                                    className="inline-flex items-center gap-1 rounded-lg bg-[#ECFDF5] px-2.5 py-1 text-sm font-bold text-[#047857]"
+                                  >
+                                    <Search
+                                      className="h-3.5 w-3.5"
+                                      aria-hidden="true"
+                                    />
+                                    <span>All {TOTAL_DOMINOS_ITEMS} Photos</span>
+                                  </button>
+                                </div>
+
+                                {/* Selected Domino's Item Card with Photo */}
+                                {(() => {
+                                  const selectedMeta =
+                                    currentCategory.items.find(
+                                      (m) => m.name === entry.itemName
+                                    );
+                                  return (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setMenuModalItemId(entry.id)
+                                      }
+                                      className="mb-2.5 flex w-full items-center gap-3 rounded-xl border-2 border-[#059669] bg-white p-2 text-left shadow-sm active:scale-[0.99]"
+                                    >
+                                      <DominosItemImage
+                                        src={selectedMeta?.imageUrl ?? ""}
+                                        alt={
+                                          selectedMeta?.name ??
+                                          "Custom Domino's Item"
+                                        }
+                                        isVeg={selectedMeta?.isVeg ?? true}
+                                        showDietaryBadge={Boolean(selectedMeta)}
+                                        className="h-16 w-16 rounded-lg"
+                                      />
+                                      <div className="min-w-0 flex-1">
+                                        <p className="line-clamp-2 text-base font-extrabold leading-snug text-[#0F172A]">
+                                          {entry.itemName === CUSTOM_ITEM_VALUE
+                                            ? entry.customItemName.trim() ||
+                                              "Custom Item (Type below)"
+                                            : entry.itemName}
+                                        </p>
+                                        <p className="mt-0.5 text-sm font-semibold text-[#059669]">
+                                          Tap to browse photos
+                                        </p>
+                                      </div>
+                                    </button>
+                                  );
+                                })()}
+
+                                {/* 1-Tap Horizontal Swipeable Photo Strip for this Category */}
+                                <div className="no-scrollbar mb-2 flex gap-2 overflow-x-auto pb-1">
+                                  {currentCategory.items.map((menuItem, mIdx) => {
+                                    const active =
+                                      entry.itemName === menuItem.name;
+                                    return (
+                                      <button
+                                        key={`${currentCategory.id}-${menuItem.name}-${mIdx}`}
+                                        type="button"
+                                        onClick={() =>
+                                          updateDominosItem(entry.id, {
+                                            itemName: menuItem.name,
+                                            customItemName: "",
+                                          })
+                                        }
+                                        className={`flex w-24 shrink-0 flex-col overflow-hidden rounded-xl border-2 bg-white text-left transition-all active:scale-[0.97] ${
+                                          active
+                                            ? "border-[#059669] ring-2 ring-[#059669]/20"
+                                            : "border-[#E2E8F0]"
+                                        }`}
+                                      >
+                                        <DominosItemImage
+                                          src={menuItem.imageUrl}
+                                          alt={menuItem.name}
+                                          isVeg={menuItem.isVeg}
+                                          showDietaryBadge
+                                          className="h-16 w-full"
+                                        />
+                                        <span className="line-clamp-2 px-1.5 py-1 text-xs font-bold leading-tight text-[#0F172A]">
+                                          {menuItem.name}
+                                        </span>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+
+                                {/* Accessible Select Fallback */}
                                 <select
                                   id={`dom-item-${entry.id}`}
                                   value={entry.itemName}
@@ -720,75 +854,121 @@ export default function HomePage() {
                                       itemName: e.target.value,
                                     })
                                   }
-                                  className="min-h-[52px] w-full rounded-xl border-2 border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-lg font-semibold text-[#0F172A] focus:border-[#059669] focus:bg-white"
+                                  className="min-h-[46px] w-full rounded-xl border-2 border-[#E2E8F0] bg-white px-3 py-2 text-base font-semibold text-[#0F172A] focus:border-[#059669]"
                                 >
-                                  {currentCategory.items.map((menuItem) => (
-                                    <option key={menuItem} value={menuItem}>
-                                      {menuItem}
-                                    </option>
-                                  ))}
+                                  {currentCategory.items.map(
+                                    (menuItem, mIdx) => (
+                                      <option
+                                        key={`${currentCategory.id}-opt-${menuItem.name}-${mIdx}`}
+                                        value={menuItem.name}
+                                      >
+                                        {menuItem.isVeg ? "🟢 " : "🔴 "}
+                                        {menuItem.name}
+                                      </option>
+                                    )
+                                  )}
                                   <option value={CUSTOM_ITEM_VALUE}>
                                     Other (Type item manually)
                                   </option>
                                 </select>
                               </div>
 
-                              {/* Custom Item Input */}
                               {entry.itemName === CUSTOM_ITEM_VALUE && (
-                                <div className="sm:col-span-2">
-                                  <label
-                                    htmlFor={`dom-custom-${entry.id}`}
-                                    className="mb-1.5 block text-lg font-bold text-[#0F172A]"
-                                  >
-                                    Enter Exact Domino&apos;s Item Name
-                                  </label>
-                                  <input
-                                    id={`dom-custom-${entry.id}`}
-                                    type="text"
-                                    value={entry.customItemName}
-                                    onChange={(e) =>
-                                      updateDominosItem(entry.id, {
-                                        customItemName: e.target.value,
-                                      })
-                                    }
-                                    placeholder="e.g., Blazing Onion & Paprika"
-                                    className="min-h-[52px] w-full rounded-xl border-2 border-[#059669] bg-white px-4 py-2.5 text-lg font-medium text-[#0F172A] placeholder:text-[#64748B]"
-                                  />
-                                </div>
-                              )}
-
-                              {/* Size Dropdown */}
-                              <div>
-                                <label
-                                  htmlFor={`dom-size-${entry.id}`}
-                                  className="mb-1.5 block text-lg font-bold text-[#0F172A]"
-                                >
-                                  Size
-                                </label>
-                                <select
-                                  id={`dom-size-${entry.id}`}
-                                  value={entry.size}
+                                <input
+                                  type="text"
+                                  value={entry.customItemName}
                                   onChange={(e) =>
                                     updateDominosItem(entry.id, {
-                                      size: e.target.value,
+                                      customItemName: e.target.value,
                                     })
                                   }
-                                  className="min-h-[52px] w-full rounded-xl border-2 border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-lg font-semibold text-[#0F172A] focus:border-[#059669] focus:bg-white"
-                                >
-                                  {currentCategory.availableSizes.map((sz) => (
-                                    <option key={sz} value={sz}>
-                                      {sz}
-                                    </option>
-                                  ))}
-                                </select>
+                                  placeholder="Type exact Domino's item name"
+                                  className="min-h-[48px] w-full rounded-xl border-2 border-[#059669] bg-white px-3.5 py-2 text-base font-medium text-[#0F172A] placeholder:text-[#64748B]"
+                                />
+                              )}
+
+                              {/* Size + Quantity Side-by-Side to save vertical mobile space */}
+                              <div className="grid grid-cols-5 gap-2.5">
+                                <div className="col-span-3">
+                                  <label
+                                    htmlFor={`dom-size-${entry.id}`}
+                                    className="mb-1 block text-base font-bold text-[#0F172A]"
+                                  >
+                                    Size
+                                  </label>
+                                  <select
+                                    id={`dom-size-${entry.id}`}
+                                    value={entry.size}
+                                    onChange={(e) =>
+                                      updateDominosItem(entry.id, {
+                                        size: e.target.value,
+                                      })
+                                    }
+                                    className="min-h-[48px] w-full rounded-xl border-2 border-[#E2E8F0] bg-white px-2.5 py-2 text-base font-semibold text-[#0F172A] focus:border-[#059669]"
+                                  >
+                                    {currentCategory.availableSizes.map(
+                                      (sz) => (
+                                        <option key={sz} value={sz}>
+                                          {sz}
+                                        </option>
+                                      )
+                                    )}
+                                  </select>
+                                </div>
+
+                                <div className="col-span-2">
+                                  <span className="mb-1 block text-base font-bold text-[#0F172A]">
+                                    Qty
+                                  </span>
+                                  <div className="flex min-h-[48px] items-center justify-between rounded-xl border-2 border-[#E2E8F0] bg-white px-1">
+                                    <button
+                                      type="button"
+                                      aria-label="Decrease quantity"
+                                      onClick={() =>
+                                        updateDominosItem(entry.id, {
+                                          quantity: Math.max(
+                                            1,
+                                            entry.quantity - 1
+                                          ),
+                                        })
+                                      }
+                                      className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#F1F5F9] text-[#0F172A]"
+                                    >
+                                      <Minus
+                                        className="h-4 w-4"
+                                        aria-hidden="true"
+                                      />
+                                    </button>
+                                    <span className="text-lg font-extrabold tabular-nums text-[#0F172A]">
+                                      {entry.quantity}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      aria-label="Increase quantity"
+                                      onClick={() =>
+                                        updateDominosItem(entry.id, {
+                                          quantity: Math.min(
+                                            20,
+                                            entry.quantity + 1
+                                          ),
+                                        })
+                                      }
+                                      className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#059669] text-white"
+                                    >
+                                      <Plus
+                                        className="h-4 w-4"
+                                        aria-hidden="true"
+                                      />
+                                    </button>
+                                  </div>
+                                </div>
                               </div>
 
-                              {/* Crust Dropdown */}
                               {currentCategory.hasSizeAndCrust && (
                                 <div>
                                   <label
                                     htmlFor={`dom-crust-${entry.id}`}
-                                    className="mb-1.5 block text-lg font-bold text-[#0F172A]"
+                                    className="mb-1 block text-base font-bold text-[#0F172A]"
                                   >
                                     Crust
                                   </label>
@@ -800,7 +980,7 @@ export default function HomePage() {
                                         crust: e.target.value,
                                       })
                                     }
-                                    className="min-h-[52px] w-full rounded-xl border-2 border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-lg font-semibold text-[#0F172A] focus:border-[#059669] focus:bg-white"
+                                    className="min-h-[48px] w-full rounded-xl border-2 border-[#E2E8F0] bg-white px-3 py-2 text-base font-semibold text-[#0F172A] focus:border-[#059669]"
                                   >
                                     {DOMINOS_CRUST_OPTIONS.map((crustOpt) => (
                                       <option key={crustOpt} value={crustOpt}>
@@ -810,54 +990,6 @@ export default function HomePage() {
                                   </select>
                                 </div>
                               )}
-
-                              {/* Quantity Stepper */}
-                              <div>
-                                <span className="mb-1.5 block text-lg font-bold text-[#0F172A]">
-                                  Quantity
-                                </span>
-                                <div className="inline-flex items-center gap-2 rounded-xl border-2 border-[#E2E8F0] bg-[#F8FAFC] p-1">
-                                  <button
-                                    type="button"
-                                    aria-label="Decrease quantity"
-                                    onClick={() =>
-                                      updateDominosItem(entry.id, {
-                                        quantity: Math.max(
-                                          1,
-                                          entry.quantity - 1
-                                        ),
-                                      })
-                                    }
-                                    className="flex h-11 w-11 items-center justify-center rounded-lg bg-white text-[#0F172A] shadow-sm transition-colors hover:bg-[#E2E8F0]"
-                                  >
-                                    <Minus
-                                      className="h-5 w-5"
-                                      aria-hidden="true"
-                                    />
-                                  </button>
-                                  <span className="min-w-[2.5rem] text-center text-xl font-extrabold tabular-nums text-[#0F172A]">
-                                    {entry.quantity}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    aria-label="Increase quantity"
-                                    onClick={() =>
-                                      updateDominosItem(entry.id, {
-                                        quantity: Math.min(
-                                          20,
-                                          entry.quantity + 1
-                                        ),
-                                      })
-                                    }
-                                    className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#059669] text-white shadow-sm transition-colors hover:bg-[#047857]"
-                                  >
-                                    <Plus
-                                      className="h-5 w-5"
-                                      aria-hidden="true"
-                                    />
-                                  </button>
-                                </div>
-                              </div>
                             </div>
                           </div>
                         );
@@ -866,52 +998,31 @@ export default function HomePage() {
                       <button
                         type="button"
                         onClick={handleAddDominosItem}
-                        className="inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-[#CBD5E1] bg-white px-4 py-3 text-lg font-bold text-[#0F172A] transition-colors hover:border-[#059669] hover:bg-[#ECFDF5] hover:text-[#047857]"
+                        className="inline-flex min-h-[48px] w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-[#CBD5E1] bg-white px-4 py-2 text-base font-bold text-[#0F172A] hover:border-[#059669]"
                       >
                         <Plus className="h-5 w-5" aria-hidden="true" />
                         <span>Add Another Domino&apos;s Item</span>
                       </button>
 
-                      <div>
-                        <label
-                          htmlFor="dominos-notes-input"
-                          className="mb-1.5 block text-lg font-bold text-[#0F172A]"
-                        >
-                          Special Instructions (Optional)
-                        </label>
-                        <input
-                          id="dominos-notes-input"
-                          type="text"
-                          value={dominosNotes}
-                          onChange={(e) => setDominosNotes(e.target.value)}
-                          placeholder="e.g., Extra oregano packets or less spicy"
-                          className="min-h-[52px] w-full rounded-xl border-2 border-[#E2E8F0] bg-white px-4 py-2.5 text-lg font-medium text-[#0F172A] placeholder:text-[#64748B] focus:border-[#059669]"
-                        />
-                      </div>
+                      <input
+                        id="dominos-notes-input"
+                        type="text"
+                        value={dominosNotes}
+                        onChange={(e) => setDominosNotes(e.target.value)}
+                        placeholder="Extra notes (optional, e.g. oregano)"
+                        className="min-h-[48px] w-full rounded-xl border-2 border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2 text-base font-medium text-[#0F172A] placeholder:text-[#64748B] focus:border-[#059669] focus:bg-white"
+                      />
                     </div>
                   ) : isEmergency ? (
-                    /* CONDITIONAL: EMERGENCY COURIER DROP CONFIGURATOR */
-                    <div className="mt-6 space-y-4 rounded-2xl border-2 border-[#FDE68A] bg-[#FFFBEB]/60 p-4 sm:p-5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="flex items-center gap-2 text-lg font-extrabold text-[#0F172A]">
-                          <Zap
-                            className="h-5 w-5 text-[#D97706]"
-                            aria-hidden="true"
-                          />
-                          <span>Emergency Courier Drop Details</span>
-                        </p>
-                        <span className="rounded-full border border-[#D97706] bg-white px-3 py-0.5 text-sm font-bold text-[#B45309]">
-                          Priority Dispatch
-                        </span>
-                      </div>
-
-                      <div className="grid gap-4 sm:grid-cols-2">
+                    /* Emergency Courier Drop Compact Mobile Fields */
+                    <div className="mt-4 space-y-3 border-t border-[#E2E8F0] pt-4">
+                      <div className="grid grid-cols-2 gap-2.5">
                         <div>
                           <label
                             htmlFor="emergency-category-select"
-                            className="mb-1.5 block text-lg font-bold text-[#0F172A]"
+                            className="mb-1 block text-base font-bold text-[#0F172A]"
                           >
-                            What Are You Sending?
+                            Item Type
                           </label>
                           <select
                             id="emergency-category-select"
@@ -921,7 +1032,7 @@ export default function HomePage() {
                                 e.target.value as EmergencyItemCategory
                               )
                             }
-                            className="min-h-[52px] w-full rounded-xl border-2 border-[#E2E8F0] bg-white px-3.5 py-2.5 text-lg font-semibold text-[#0F172A] focus:border-[#059669]"
+                            className="min-h-[48px] w-full rounded-xl border-2 border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-2 text-base font-semibold text-[#0F172A] focus:border-[#059669]"
                           >
                             {EMERGENCY_ITEM_CATEGORIES.map((cat) => (
                               <option key={cat} value={cat}>
@@ -934,9 +1045,9 @@ export default function HomePage() {
                         <div>
                           <label
                             htmlFor="emergency-urgency-select"
-                            className="mb-1.5 block text-lg font-bold text-[#0F172A]"
+                            className="mb-1 block text-base font-bold text-[#92400E]"
                           >
-                            Urgency Level
+                            Urgency
                           </label>
                           <select
                             id="emergency-urgency-select"
@@ -946,7 +1057,7 @@ export default function HomePage() {
                                 e.target.value as EmergencyUrgency
                               )
                             }
-                            className="min-h-[52px] w-full rounded-xl border-2 border-[#D97706] bg-white px-3.5 py-2.5 text-lg font-bold text-[#92400E] focus:border-[#059669]"
+                            className="min-h-[48px] w-full rounded-xl border-2 border-[#D97706] bg-[#FFFBEB] px-2.5 py-2 text-base font-bold text-[#92400E]"
                           >
                             {EMERGENCY_URGENCY_OPTIONS.map((urg) => (
                               <option key={urg} value={urg}>
@@ -960,9 +1071,9 @@ export default function HomePage() {
                       <div>
                         <label
                           htmlFor="emergency-pickup-input"
-                          className="mb-1.5 block text-lg font-bold text-[#0F172A]"
+                          className="mb-1 block text-base font-bold text-[#0F172A]"
                         >
-                          Pickup From (Exact Shop, Hub, or Locality)
+                          Pickup From (Required)
                         </label>
                         <input
                           id="emergency-pickup-input"
@@ -971,17 +1082,17 @@ export default function HomePage() {
                           onChange={(e) =>
                             setEmergencyPickupFrom(e.target.value)
                           }
-                          placeholder="e.g., Singtam Medical Hall or Sahil niwas Main Gate"
-                          className="min-h-[54px] w-full rounded-xl border-2 border-[#E2E8F0] bg-white px-4 py-3 text-lg font-medium text-[#0F172A] placeholder:text-[#64748B] focus:border-[#059669]"
+                          placeholder="e.g., Singtam Pharmacy or Sahil niwas gate"
+                          className="min-h-[50px] w-full rounded-xl border-2 border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2 text-base font-medium text-[#0F172A] placeholder:text-[#64748B] focus:border-[#059669] focus:bg-white"
                         />
                       </div>
 
                       <div>
                         <label
                           htmlFor="emergency-details-input"
-                          className="mb-1.5 block text-lg font-bold text-[#0F172A]"
+                          className="mb-1 block text-base font-bold text-[#0F172A]"
                         >
-                          Item Description
+                          What Needs Urgent Drop? (Required)
                         </label>
                         <input
                           id="emergency-details-input"
@@ -990,18 +1101,18 @@ export default function HomePage() {
                           onChange={(e) =>
                             setEmergencyItemDetails(e.target.value)
                           }
-                          placeholder="e.g., Prescription medicine bag, house keys, or urgent envelope"
-                          className="min-h-[54px] w-full rounded-xl border-2 border-[#E2E8F0] bg-white px-4 py-3 text-lg font-medium text-[#0F172A] placeholder:text-[#64748B] focus:border-[#059669]"
+                          placeholder="e.g., Medicine bag, house keys, envelope"
+                          className="min-h-[50px] w-full rounded-xl border-2 border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2 text-base font-medium text-[#0F172A] placeholder:text-[#64748B] focus:border-[#059669] focus:bg-white"
                         />
                       </div>
 
-                      <div className="grid gap-4 sm:grid-cols-2">
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                         <div>
                           <label
                             htmlFor="emergency-payment-select"
-                            className="mb-1.5 block text-lg font-bold text-[#0F172A]"
+                            className="mb-1 block text-base font-bold text-[#0F172A]"
                           >
-                            Cash / Payment Handling
+                            Cash Handling
                           </label>
                           <select
                             id="emergency-payment-select"
@@ -1011,7 +1122,7 @@ export default function HomePage() {
                                 e.target.value as EmergencyPaymentHandling
                               )
                             }
-                            className="min-h-[52px] w-full rounded-xl border-2 border-[#E2E8F0] bg-white px-3.5 py-2.5 text-lg font-semibold text-[#0F172A] focus:border-[#059669]"
+                            className="min-h-[48px] w-full rounded-xl border-2 border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-base font-semibold text-[#0F172A]"
                           >
                             {EMERGENCY_PAYMENT_OPTIONS.map((opt) => (
                               <option key={opt} value={opt}>
@@ -1026,59 +1137,46 @@ export default function HomePage() {
                           <div>
                             <label
                               htmlFor="emergency-cash-input"
-                              className="mb-1.5 block text-lg font-bold text-[#92400E]"
+                              className="mb-1 block text-base font-bold text-[#92400E]"
                             >
-                              Amount in ₹ (Optional)
+                              Amount ₹ (Optional)
                             </label>
-                            <div className="relative">
-                              <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-xl font-extrabold text-[#0F172A]">
-                                ₹
-                              </span>
-                              <input
-                                id="emergency-cash-input"
-                                type="number"
-                                inputMode="numeric"
-                                min={0}
-                                value={emergencyCashAmount}
-                                onChange={(e) =>
-                                  setEmergencyCashAmount(e.target.value)
-                                }
-                                placeholder="500"
-                                className="min-h-[52px] w-full rounded-xl border-2 border-[#D97706] bg-white pl-10 pr-4 text-xl font-bold tabular-nums text-[#0F172A] placeholder:font-medium placeholder:text-[#94A3B8]"
-                              />
-                            </div>
+                            <input
+                              id="emergency-cash-input"
+                              type="number"
+                              inputMode="numeric"
+                              min={0}
+                              value={emergencyCashAmount}
+                              onChange={(e) =>
+                                setEmergencyCashAmount(e.target.value)
+                              }
+                              placeholder="e.g., 500"
+                              className="min-h-[48px] w-full rounded-xl border-2 border-[#D97706] bg-[#FFFBEB] px-3.5 py-2 text-base font-bold tabular-nums text-[#0F172A]"
+                            />
                           </div>
                         )}
                       </div>
 
-                      <div>
-                        <label
-                          htmlFor="emergency-receiver-input"
-                          className="mb-1.5 block text-lg font-bold text-[#0F172A]"
-                        >
-                          Receiver Name &amp; Phone (Optional if different)
-                        </label>
-                        <input
-                          id="emergency-receiver-input"
-                          type="text"
-                          value={emergencyReceiverInfo}
-                          onChange={(e) =>
-                            setEmergencyReceiverInfo(e.target.value)
-                          }
-                          placeholder="e.g., Dawa Lepcha - 9800011223"
-                          className="min-h-[52px] w-full rounded-xl border-2 border-[#E2E8F0] bg-white px-4 py-2.5 text-lg font-medium text-[#0F172A] placeholder:text-[#64748B] focus:border-[#059669]"
-                        />
-                      </div>
+                      <input
+                        id="emergency-receiver-input"
+                        type="text"
+                        value={emergencyReceiverInfo}
+                        onChange={(e) =>
+                          setEmergencyReceiverInfo(e.target.value)
+                        }
+                        placeholder="Receiver name & phone (optional if different)"
+                        className="min-h-[48px] w-full rounded-xl border-2 border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2 text-base font-medium text-[#0F172A] placeholder:text-[#64748B] focus:border-[#059669] focus:bg-white"
+                      />
                     </div>
                   ) : (
-                    /* CONDITIONAL: NON-DOMINO'S PREPAID / POSTPAID */
-                    <div className="mt-6 space-y-4 rounded-2xl border-2 border-[#E2E8F0] bg-[#F8FAFC] p-4 sm:p-5">
+                    /* Standard E-Commerce Brand (Flipkart, Amazon, Nykaa, Myntra, Ajio, Meesho) */
+                    <div className="mt-4 space-y-3 border-t border-[#E2E8F0] pt-4">
                       <div>
                         <label
                           htmlFor="payment-type-select"
-                          className="mb-1.5 block text-lg font-bold text-[#0F172A]"
+                          className="mb-1.5 block text-base font-bold text-[#0F172A]"
                         >
-                          Order Payment Status ({brand})
+                          Is This {brand} Order Prepaid or Postpaid?
                         </label>
                         <select
                           id="payment-type-select"
@@ -1086,141 +1184,116 @@ export default function HomePage() {
                           onChange={(e) =>
                             setPaymentType(e.target.value as OrderPaymentType)
                           }
-                          className="min-h-[54px] w-full rounded-xl border-2 border-[#E2E8F0] bg-white px-4 py-3 text-lg font-bold text-[#0F172A] focus:border-[#059669]"
+                          className="min-h-[52px] w-full rounded-xl border-2 border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-lg font-bold text-[#0F172A] focus:border-[#059669] focus:bg-white"
                         >
                           <option value="Prepaid">
                             Prepaid (Already Paid Online)
                           </option>
                           <option value="Postpaid">
-                            Postpaid (Cash on Delivery / Pay Later)
+                            Postpaid (Cash on Delivery)
                           </option>
                         </select>
                       </div>
 
                       {paymentType === "Postpaid" && (
-                        <div className="rounded-xl border-2 border-[#FDE68A] bg-[#FFFBEB] p-4">
+                        <div>
                           <label
                             htmlFor="cod-amount-input"
-                            className="mb-1.5 block text-lg font-bold text-[#92400E]"
+                            className="mb-1 block text-base font-bold text-[#92400E]"
                           >
                             COD Amount in ₹ (Optional)
                           </label>
-                          <div className="relative max-w-xs">
-                            <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-xl font-extrabold text-[#0F172A]">
-                              ₹
-                            </span>
-                            <input
-                              id="cod-amount-input"
-                              type="number"
-                              inputMode="numeric"
-                              min={0}
-                              value={codAmountInput}
-                              onChange={(e) =>
-                                setCodAmountInput(e.target.value)
-                              }
-                              placeholder="799"
-                              className="min-h-[52px] w-full rounded-xl border-2 border-[#D97706] bg-white pl-10 pr-4 text-xl font-bold tabular-nums text-[#0F172A] placeholder:font-medium placeholder:text-[#94A3B8]"
-                            />
-                          </div>
-                          <p className="mt-1.5 text-lg text-[#92400E]">
-                            Helps our rider bring exact change at pickup.
-                          </p>
+                          <input
+                            id="cod-amount-input"
+                            type="number"
+                            inputMode="numeric"
+                            min={0}
+                            value={codAmountInput}
+                            onChange={(e) => setCodAmountInput(e.target.value)}
+                            placeholder="e.g., 799"
+                            className="min-h-[50px] w-full rounded-xl border-2 border-[#D97706] bg-[#FFFBEB] px-3.5 py-2 text-lg font-bold tabular-nums text-[#0F172A] placeholder:font-medium placeholder:text-[#94A3B8]"
+                          />
                         </div>
                       )}
 
                       <div>
                         <label
                           htmlFor="parcel-note-input"
-                          className="mb-1.5 block text-lg font-bold text-[#0F172A]"
+                          className="mb-1 block text-base font-bold text-[#0F172A]"
                         >
-                          Parcel Details / Recipient Name on Box (Optional)
+                          Parcel Note / Name on Box (Optional)
                         </label>
                         <input
                           id="parcel-note-input"
                           type="text"
                           value={parcelNote}
                           onChange={(e) => setParcelNote(e.target.value)}
-                          placeholder="e.g., 1 shoe box under name Kiran"
-                          className="min-h-[52px] w-full rounded-xl border-2 border-[#E2E8F0] bg-white px-4 py-2.5 text-lg font-medium text-[#0F172A] placeholder:text-[#64748B] focus:border-[#059669]"
+                          placeholder="e.g., 1 shoe box under Kiran"
+                          className="min-h-[50px] w-full rounded-xl border-2 border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2 text-base font-medium text-[#0F172A] placeholder:text-[#64748B] focus:border-[#059669] focus:bg-white"
                         />
                       </div>
                     </div>
                   )}
                 </section>
-
-                {/* SECTION 2: Customer & Delivery Address */}
-                <section className="rounded-2xl border-2 border-[#E2E8F0] bg-white p-6 shadow-sm sm:p-7">
-                  <div className="mb-5 flex items-center justify-between border-b border-[#E2E8F0] pb-4">
-                    <div className="flex items-center gap-3">
-                      <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-[#F1F5F9] text-lg font-extrabold text-[#0F172A] tabular-nums">
-                        02
-                      </span>
-                      <h3 className="text-2xl font-extrabold tracking-tight text-[#0F172A]">
-                        {isEmergency ? "Drop-off Address" : "Delivery Address"}
-                      </h3>
-                    </div>
-                    <span className="text-lg font-semibold text-[#475569]">
-                      Required
-                    </span>
+              </div>
+            ) : (
+              /* STEP 2: Address & Send */
+              <div className="space-y-4">
+                <section className="space-y-3.5 rounded-2xl border-2 border-[#E2E8F0] bg-white p-4 shadow-sm">
+                  <div>
+                    <label
+                      htmlFor="customer-name-input"
+                      className="mb-1 block text-base font-bold text-[#0F172A]"
+                    >
+                      Your Full Name
+                    </label>
+                    <input
+                      id="customer-name-input"
+                      type="text"
+                      autoComplete="name"
+                      value={customerName}
+                      onChange={(e) => setCustomerName(e.target.value)}
+                      placeholder="e.g., Pemba Sherpa"
+                      className="min-h-[50px] w-full rounded-xl border-2 border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2 text-lg font-medium text-[#0F172A] placeholder:text-[#64748B] focus:border-[#059669] focus:bg-white"
+                    />
                   </div>
 
-                  <div className="grid gap-5 sm:grid-cols-2">
-                    <div>
-                      <label
-                        htmlFor="customer-name-input"
-                        className="mb-1.5 block text-lg font-bold text-[#0F172A]"
-                      >
-                        Your Full Name
-                      </label>
-                      <input
-                        id="customer-name-input"
-                        type="text"
-                        autoComplete="name"
-                        value={customerName}
-                        onChange={(e) => setCustomerName(e.target.value)}
-                        placeholder="e.g., Pemba Sherpa"
-                        className="min-h-[54px] w-full rounded-xl border-2 border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 text-lg font-medium text-[#0F172A] placeholder:text-[#64748B] focus:border-[#059669] focus:bg-white"
-                      />
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="customer-phone-input"
-                        className="mb-1.5 block text-lg font-bold text-[#0F172A]"
-                      >
-                        10-Digit Mobile / WhatsApp
-                      </label>
-                      <input
-                        id="customer-phone-input"
-                        type="tel"
-                        inputMode="numeric"
-                        autoComplete="tel"
-                        maxLength={10}
-                        value={customerPhone}
-                        onChange={(e) =>
-                          setCustomerPhone(
-                            e.target.value.replace(/\D/g, "").slice(0, 10)
-                          )
-                        }
-                        placeholder="9876543210"
-                        className="min-h-[54px] w-full rounded-xl border-2 border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 text-lg font-bold tracking-wider tabular-nums text-[#0F172A] placeholder:font-medium placeholder:tracking-normal placeholder:text-[#64748B] focus:border-[#059669] focus:bg-white"
-                      />
-                    </div>
+                  <div>
+                    <label
+                      htmlFor="customer-phone-input"
+                      className="mb-1 block text-base font-bold text-[#0F172A]"
+                    >
+                      10-Digit Mobile / WhatsApp
+                    </label>
+                    <input
+                      id="customer-phone-input"
+                      type="tel"
+                      inputMode="numeric"
+                      autoComplete="tel"
+                      maxLength={10}
+                      value={customerPhone}
+                      onChange={(e) =>
+                        setCustomerPhone(
+                          e.target.value.replace(/\D/g, "").slice(0, 10)
+                        )
+                      }
+                      placeholder="9876543210"
+                      className="min-h-[50px] w-full rounded-xl border-2 border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2 text-lg font-bold tracking-wider tabular-nums text-[#0F172A] placeholder:font-medium placeholder:tracking-normal placeholder:text-[#64748B] focus:border-[#059669] focus:bg-white"
+                    />
                   </div>
 
-                  {/* Address Dropdown */}
-                  <div className="mt-5">
+                  <div>
                     <label
                       htmlFor="address-area-select"
-                      className="mb-1.5 block text-lg font-bold text-[#0F172A]"
+                      className="mb-1 block text-base font-bold text-[#0F172A]"
                     >
-                      Select Area / Locality
+                      {isEmergency ? "Drop-off Area" : "Select Delivery Area"}
                     </label>
                     <select
                       id="address-area-select"
                       value={deliveryArea}
                       onChange={(e) => setDeliveryArea(e.target.value)}
-                      className="min-h-[54px] w-full rounded-xl border-2 border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 text-lg font-bold text-[#0F172A] focus:border-[#059669] focus:bg-white"
+                      className="min-h-[52px] w-full rounded-xl border-2 border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2 text-lg font-bold text-[#0F172A] focus:border-[#059669] focus:bg-white"
                     >
                       {DELIVERY_AREAS.map((area) => (
                         <option key={area} value={area}>
@@ -1230,40 +1303,58 @@ export default function HomePage() {
                     </select>
                   </div>
 
-                  {/* House / Landmark */}
-                  <div className="mt-5">
+                  <div>
                     <label
                       htmlFor="landmark-input"
-                      className="mb-1.5 block text-lg font-bold text-[#0F172A]"
+                      className="mb-1 block text-base font-bold text-[#0F172A]"
                     >
-                      House Name / Landmark (Optional)
+                      House / Landmark (Optional)
                     </label>
-                    <textarea
+                    <input
                       id="landmark-input"
-                      rows={2}
+                      type="text"
                       value={landmarkDetails}
                       onChange={(e) => setLandmarkDetails(e.target.value)}
-                      placeholder="e.g., Near white gate, second floor, beside shop"
-                      className="w-full rounded-xl border-2 border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 text-lg font-medium text-[#0F172A] placeholder:text-[#64748B] focus:border-[#059669] focus:bg-white"
+                      placeholder="e.g., Near white gate, 2nd floor"
+                      className="min-h-[50px] w-full rounded-xl border-2 border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2 text-base font-medium text-[#0F172A] placeholder:text-[#64748B] focus:border-[#059669] focus:bg-white"
                     />
                   </div>
 
-                  {/* Optional GPS Pin */}
-                  <div className="mt-5 rounded-xl border-2 border-[#E2E8F0] bg-[#F8FAFC] p-4">
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                      <div>
-                        <p className="text-lg font-bold text-[#0F172A]">
-                          Live GPS Pin (Optional)
-                        </p>
-                        <p className="text-lg text-[#475569]">
-                          Sends a Google Maps link with your order.
-                        </p>
+                  {/* Compact Single-Row GPS Share */}
+                  <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+                    {gpsLink ? (
+                      <div className="flex items-center justify-between gap-2">
+                        <a
+                          href={gpsLink}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 text-base font-bold text-[#047857] underline"
+                        >
+                          <CheckCircle2
+                            className="h-5 w-5 shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span>GPS Pin Attached</span>
+                          <ExternalLink
+                            className="h-4 w-4"
+                            aria-hidden="true"
+                          />
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => setGpsLink("")}
+                          aria-label="Remove GPS pin"
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-white text-[#475569] shadow-sm"
+                        >
+                          <X className="h-4 w-4" aria-hidden="true" />
+                        </button>
                       </div>
+                    ) : (
                       <button
                         type="button"
                         onClick={handleShareGpsLocation}
                         disabled={isLocating}
-                        className="inline-flex min-h-[52px] shrink-0 items-center justify-center gap-2 rounded-xl border-2 border-[#059669] bg-white px-4 py-2.5 text-lg font-bold text-[#047857] transition-colors hover:bg-[#ECFDF5] disabled:opacity-60"
+                        className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border-2 border-[#059669] bg-white px-4 py-2 text-base font-bold text-[#047857] active:scale-[0.99] disabled:opacity-60"
                       >
                         {isLocating ? (
                           <Loader2
@@ -1275,278 +1366,125 @@ export default function HomePage() {
                         )}
                         <span>
                           {isLocating
-                            ? "Locating..."
-                            : gpsLink
-                            ? "Update GPS Pin"
-                            : "Share Current GPS"}
+                            ? "Finding Location..."
+                            : "Share Current GPS Pin (Optional)"}
                         </span>
                       </button>
-                    </div>
-
-                    {gpsLink && (
-                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-[#A7F3D0] bg-[#ECFDF5] px-4 py-3">
-                        <a
-                          href={gpsLink}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 text-lg font-bold text-[#047857] underline"
-                        >
-                          <CheckCircle2
-                            className="h-5 w-5 shrink-0"
-                            aria-hidden="true"
-                          />
-                          <span>GPS Location Ready</span>
-                          <ExternalLink
-                            className="h-4 w-4"
-                            aria-hidden="true"
-                          />
-                        </a>
-                        <button
-                          type="button"
-                          onClick={() => setGpsLink("")}
-                          className="inline-flex min-h-[40px] items-center gap-1 rounded-lg bg-white px-3 py-1 text-lg font-bold text-[#0F172A] hover:bg-[#F1F5F9]"
-                        >
-                          <Trash2 className="h-4 w-4" aria-hidden="true" />
-                          <span>Remove</span>
-                        </button>
-                      </div>
                     )}
 
                     {gpsError && (
-                      <div
+                      <p
                         role="alert"
-                        className="mt-3 flex items-start gap-2 rounded-xl border-2 border-[#FDE68A] bg-[#FFFBEB] p-3.5 text-lg font-medium text-[#92400E]"
+                        className="mt-2 text-sm font-semibold text-[#B45309]"
                       >
-                        <AlertCircle
-                          className="mt-0.5 h-5 w-5 shrink-0 text-[#D97706]"
-                          aria-hidden="true"
-                        />
-                        <span>{gpsError}</span>
-                      </div>
+                        {gpsError}
+                      </p>
                     )}
                   </div>
                 </section>
-              </div>
 
-              {/* RIGHT COLUMN: Sticky Live Order Ticket & Submit */}
-              <aside className="lg:sticky lg:top-24 lg:col-span-5">
-                <div className="overflow-hidden rounded-2xl border-2 border-[#E2E8F0] bg-white shadow-sm">
-                  <div className="flex items-center justify-between border-b-2 border-[#E2E8F0] bg-[#0F172A] px-6 py-4 text-white">
-                    <h3 className="text-xl font-extrabold tracking-tight">
-                      Live Order Ticket
-                    </h3>
-                    <span
-                      className={`rounded-full px-3 py-0.5 text-sm font-bold ${
-                        isEmergency ? "bg-[#D97706]" : "bg-[#059669]"
-                      }`}
-                    >
-                      {isEmergency ? "Urgent Priority" : "WhatsApp Direct"}
+                {/* Compact 3-Line Order Summary Strip */}
+                <section className="rounded-2xl border border-[#E2E8F0] bg-white px-4 py-3 text-base">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-[#475569]">Order</span>
+                    <span className="truncate font-bold text-[#0F172A]">
+                      {compactOrderPreview}
                     </span>
                   </div>
-
-                  <div className="space-y-5 p-6">
-                    {/* Brand Row */}
-                    <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3.5">
-                      <span className="text-lg text-[#475569]">
-                        {isEmergency ? "Service" : "Order From"}
-                      </span>
-                      <span className="text-right text-lg font-extrabold text-[#0F172A]">
-                        {brand}
-                      </span>
-                    </div>
-
-                    {/* Items, Emergency Details, or Payment Status */}
-                    {isDominos ? (
-                      <div className="border-b border-[#E2E8F0] pb-4">
-                        <p className="mb-2.5 text-lg font-bold text-[#475569]">
-                          Domino&apos;s Items ({resolvedDominosPreview.length})
-                        </p>
-                        <ul className="space-y-2.5">
-                          {resolvedDominosPreview.map((item) => (
-                            <li
-                              key={item.id}
-                              className="rounded-xl bg-[#F8FAFC] px-3.5 py-2.5 text-lg"
-                            >
-                              <p className="font-bold text-[#0F172A]">
-                                <span className="tabular-nums text-[#059669]">
-                                  {item.quantity}x
-                                </span>{" "}
-                                {item.itemName}
-                              </p>
-                              <p className="text-[#475569]">
-                                {item.size}
-                                {item.crust ? ` · ${item.crust}` : ""}
-                              </p>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    ) : isEmergency ? (
-                      <div className="space-y-2 border-b border-[#E2E8F0] pb-4 text-lg">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[#475569]">Priority</span>
-                          <span className="rounded-full border border-[#FDE68A] bg-[#FFFBEB] px-3 py-0.5 font-bold text-[#B45309]">
-                            {emergencyUrgency}
-                          </span>
-                        </div>
-                        <div className="flex items-start justify-between gap-3">
-                          <span className="shrink-0 text-[#475569]">Item</span>
-                          <span className="text-right font-bold text-[#0F172A]">
-                            {emergencyItemDetails.trim() || emergencyCategory}
-                          </span>
-                        </div>
-                        <div className="flex items-start justify-between gap-3">
-                          <span className="shrink-0 text-[#475569]">
-                            Pickup
-                          </span>
-                          <span
-                            className={`text-right font-bold ${
-                              emergencyPickupFrom.trim()
-                                ? "text-[#0F172A]"
-                                : "text-[#94A3B8]"
-                            }`}
-                          >
-                            {emergencyPickupFrom.trim() ||
-                              "Enter pickup point"}
-                          </span>
-                        </div>
-                        <div className="flex items-start justify-between gap-3">
-                          <span className="shrink-0 text-[#475569]">Cash</span>
-                          <span className="text-right font-bold text-[#0F172A]">
-                            {emergencyPaymentHandling}
-                            {emergencyPaymentHandling !==
-                              "Prepaid / No Cash Needed" &&
-                            emergencyCashAmount.trim()
-                              ? ` · ₹${emergencyCashAmount.trim()}`
-                              : ""}
-                          </span>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3.5">
-                        <span className="text-lg text-[#475569]">Payment</span>
-                        <span
-                          className={`rounded-full border px-3 py-0.5 text-lg font-bold ${
-                            paymentType === "Prepaid"
-                              ? "border-[#A7F3D0] bg-[#ECFDF5] text-[#047857]"
-                              : "border-[#FDE68A] bg-[#FFFBEB] text-[#B45309]"
-                          }`}
-                        >
-                          {paymentType}
-                          {paymentType === "Postpaid" && codAmountInput.trim()
-                            ? ` · ₹${codAmountInput.trim()}`
-                            : ""}
-                        </span>
-                      </div>
-                    )}
-
-                    {/* Customer Summary */}
-                    <div className="space-y-2 border-b border-[#E2E8F0] pb-4 text-lg">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[#475569]">Customer</span>
-                        <span
-                          className={`font-bold ${
-                            customerName.trim()
-                              ? "text-[#0F172A]"
-                              : "text-[#94A3B8]"
-                          }`}
-                        >
-                          {customerName.trim() || "Enter name"}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[#475569]">Phone</span>
-                        <span
-                          className={`font-bold tabular-nums ${
-                            cleanPhonePreview
-                              ? "text-[#0F172A]"
-                              : "text-[#94A3B8]"
-                          }`}
-                        >
-                          {cleanPhonePreview || "10-digit number"}
-                        </span>
-                      </div>
-                      <div className="flex items-start justify-between gap-3">
-                        <span className="shrink-0 text-[#475569]">Area</span>
-                        <span className="text-right font-bold text-[#0F172A]">
-                          {deliveryArea}
-                        </span>
-                      </div>
-                      {gpsLink && (
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[#475569]">GPS Pin</span>
-                          <span className="font-bold text-[#059669]">
-                            Attached
-                          </span>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Dispatch Target */}
-                    <div className="flex items-center justify-between rounded-xl bg-[#F8FAFC] px-4 py-3 text-lg">
-                      <span className="text-[#475569]">Dispatch To</span>
-                      <span className="font-extrabold tabular-nums text-[#0F172A]">
-                        {SUPPORT_CONTACT.phoneDisplay}
-                      </span>
-                    </div>
-
-                    {formError && (
-                      <div
-                        role="alert"
-                        className="flex items-start gap-2.5 rounded-xl border-2 border-[#FDE68A] bg-[#FFFBEB] p-3.5 text-lg font-bold text-[#92400E]"
-                      >
-                        <AlertCircle
-                          className="mt-0.5 h-5 w-5 shrink-0 text-[#D97706]"
-                          aria-hidden="true"
-                        />
-                        <span>{formError}</span>
-                      </div>
-                    )}
-
-                    <button
-                      type="submit"
-                      className="inline-flex min-h-[58px] w-full items-center justify-center gap-2.5 rounded-xl bg-[#059669] px-6 py-4 text-xl font-extrabold text-white shadow-sm transition-colors hover:bg-[#047857]"
-                    >
-                      <Send className="h-5 w-5" aria-hidden="true" />
-                      <span>Send Order on WhatsApp</span>
-                      <ChevronRight className="h-5 w-5" aria-hidden="true" />
-                    </button>
-
-                    <p className="text-center text-lg text-[#475569]">
-                      Opens WhatsApp with your filled order ready to send.
-                    </p>
+                  <div className="mt-1 flex items-center justify-between gap-2">
+                    <span className="font-semibold text-[#475569]">Area</span>
+                    <span className="font-bold text-[#0F172A]">
+                      {deliveryArea}
+                    </span>
                   </div>
-                </div>
-              </aside>
-            </form>
-          </>
-        )}
-      </main>
+                  <div className="mt-1 flex items-center justify-between gap-2">
+                    <span className="font-semibold text-[#475569]">
+                      WhatsApp
+                    </span>
+                    <span className="font-extrabold tabular-nums text-[#059669]">
+                      {SUPPORT_CONTACT.phoneDisplay}
+                    </span>
+                  </div>
+                </section>
+              </div>
+            )}
+          </main>
 
-      <footer className="mt-12 border-t-2 border-[#E2E8F0] bg-white py-8 text-lg text-[#475569]">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-4 text-center sm:flex-row sm:px-6 sm:text-left">
-          <div className="flex items-center gap-3">
-            <img
-              src="/logo.jpg"
-              alt="HillDrop Express logo"
-              className="h-10 w-10 rounded-lg border border-[#E2E8F0] object-contain"
-            />
-            <p className="font-bold text-[#0F172A]">
-              {SUPPORT_CONTACT.serviceName} · Serving Assam Lingzey &amp; Nearby
-              Areas
-            </p>
+          {/* Sticky Thumb-Friendly Bottom Action Bar */}
+          <div className="sticky bottom-0 z-30 border-t-2 border-[#E2E8F0] bg-white/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
+            {formError && (
+              <div
+                role="alert"
+                className="mb-2.5 flex items-start gap-2 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-base font-bold text-[#92400E]"
+              >
+                <AlertCircle
+                  className="mt-0.5 h-5 w-5 shrink-0 text-[#D97706]"
+                  aria-hidden="true"
+                />
+                <span>{formError}</span>
+              </div>
+            )}
+
+            {step === 1 ? (
+              <button
+                type="button"
+                onClick={handleNextStep}
+                className="inline-flex min-h-[54px] w-full items-center justify-center gap-2 rounded-xl bg-[#059669] px-5 py-3 text-lg font-extrabold text-white shadow-sm active:scale-[0.99]"
+              >
+                <span>Next: Delivery Address</span>
+                <ArrowRight className="h-5 w-5" aria-hidden="true" />
+              </button>
+            ) : (
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => handleSwitchStep(1)}
+                  className="inline-flex min-h-[54px] items-center justify-center gap-1.5 rounded-xl border-2 border-[#E2E8F0] bg-white px-4 py-3 text-base font-bold text-[#0F172A] active:scale-[0.99]"
+                >
+                  <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+                  <span>Back</span>
+                </button>
+                <button
+                  type="submit"
+                  className="inline-flex min-h-[54px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#059669] px-5 py-3 text-lg font-extrabold text-white shadow-sm active:scale-[0.99]"
+                >
+                  <Send className="h-5 w-5" aria-hidden="true" />
+                  <span>Send on WhatsApp</span>
+                </button>
+              </div>
+            )}
           </div>
-          <p>
-            WhatsApp &amp; Helpline:{" "}
-            <a
-              href={SUPPORT_CONTACT.telHref}
-              className="font-bold tabular-nums text-[#059669] underline"
-            >
-              {SUPPORT_CONTACT.phoneDisplay}
-            </a>
-          </p>
-        </div>
-      </footer>
+        </form>
+      )}
+
+      {/* Visual Mobile Bottom-Sheet Menu Picker */}
+      {(() => {
+        const activeModalItem = menuModalItemId
+          ? dominosItems.find((i) => i.id === menuModalItemId)
+          : null;
+        if (!activeModalItem) return null;
+        return (
+          <DominosMenuModal
+            key={`${activeModalItem.id}-${activeModalItem.categoryId}`}
+            isOpen
+            initialCategoryId={activeModalItem.categoryId}
+            selectedItemName={activeModalItem.itemName}
+            onSelectItem={(categoryId, itemName) =>
+              handleSelectFromMenuModal(
+                activeModalItem.id,
+                categoryId,
+                itemName
+              )
+            }
+            onSelectCustom={() =>
+              updateDominosItem(activeModalItem.id, {
+                itemName: CUSTOM_ITEM_VALUE,
+              })
+            }
+            onClose={() => setMenuModalItemId(null)}
+          />
+        );
+      })()}
     </div>
   );
 }

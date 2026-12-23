@@ -5,6 +5,8 @@ export type BrandOption =
   | "Myntra"
   | "Ajio"
   | "Meesho"
+  | "Mama Earth"
+  | "Savana"
   | "Domino's"
   | "Emergency Courier Drop";
 
@@ -156,6 +158,16 @@ export const BRAND_OPTIONS: {
     value: "Meesho",
     label: "Meesho",
     hint: "Meesho online shopping & fashion parcel",
+  },
+  {
+    value: "Mama Earth",
+    label: "Mama Earth",
+    hint: "Mama Earth personal care & wellness parcel",
+  },
+  {
+    value: "Savana",
+    label: "Savana",
+    hint: "Savana fashion & accessories parcel",
   },
   {
     value: "Domino's",

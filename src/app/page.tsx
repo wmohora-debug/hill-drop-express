@@ -653,17 +653,17 @@ export default function HomePage() {
                       <span>Select Store / Service</span>
                     </label>
 
-                    {!isEmergency && (
+                    {!isDominos && (
                       <button
                         type="button"
                         onClick={() => {
-                          setBrand("Emergency Courier Drop");
+                          setBrand("Domino's");
                           setFormError(null);
                         }}
-                        className="inline-flex items-center gap-1 rounded-full border border-[#FDE68A] bg-[#FFFBEB] px-2.5 py-1 text-sm font-bold text-[#B45309]"
+                        className="inline-flex items-center gap-1.5 rounded-full border border-[#A7F3D0] bg-[#ECFDF5] px-3 py-1 text-sm font-bold text-[#047857] shadow-sm active:scale-[0.98]"
                       >
-                        <Zap className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Emergency?</span>
+                        <Pizza className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Order Domino&apos;s</span>
                       </button>
                     )}
                   </div>

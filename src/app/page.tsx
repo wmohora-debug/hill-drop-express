@@ -5,6 +5,7 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
+  Cake,
   Check,
   CheckCircle2,
   Copy,
@@ -29,12 +30,14 @@ import { DominosMenuModal } from "@/components/DominosMenuModal";
 import {
   DOMINOS_CATEGORIES,
   DOMINOS_CRUST_OPTIONS,
-  getDominosItemUnitPrice,
 } from "@/data/dominosMenu";
 import {
   BRAND_OPTIONS,
   BrandOption,
+  CAKE_FLAVOURS,
+  CakeFlavour,
   DELIVERY_AREAS,
+  ECOMMERCE_BRAND_OPTIONS,
   EMERGENCY_ITEM_CATEGORIES,
   EMERGENCY_PAYMENT_OPTIONS,
   EMERGENCY_URGENCY_OPTIONS,
@@ -56,22 +59,83 @@ interface DominosOrderItem {
   quantity: number;
 }
 
+interface CakeOrderItem {
+  id: string;
+  flavour: CakeFlavour;
+  message: string;
+}
+
+interface EmergencyDropItem {
+  id: string;
+  category: EmergencyItemCategory;
+  urgency: EmergencyUrgency;
+  pickupFrom: string;
+  itemDetails: string;
+  paymentHandling: EmergencyPaymentHandling;
+  cashAmount: string;
+}
+
+interface ParcelOrderItem {
+  id: string;
+  storeBrand: BrandOption;
+  paymentType: OrderPaymentType;
+  codAmount: string;
+  note: string;
+}
+
 const CUSTOM_ITEM_VALUE = "__CUSTOM__";
 const TOTAL_DOMINOS_ITEMS = DOMINOS_CATEGORIES.reduce(
   (sum, category) => sum + category.items.length,
   0
 );
 
-function createDefaultDominosItem(): DominosOrderItem {
+function createUniqueId(prefix: string): string {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+function createDefaultDominosItem(id = "dom-1"): DominosOrderItem {
   const firstCategory = DOMINOS_CATEGORIES[0];
   return {
-    id: `dom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    id,
     categoryId: firstCategory.id,
     itemName: firstCategory.items[0].name,
     customItemName: "",
     size: firstCategory.availableSizes[1] ?? firstCategory.availableSizes[0],
     crust: firstCategory.defaultCrust ?? DOMINOS_CRUST_OPTIONS[0],
     quantity: 1,
+  };
+}
+
+function createDefaultCakeItem(id = "cake-1"): CakeOrderItem {
+  return {
+    id,
+    flavour: CAKE_FLAVOURS[0],
+    message: "",
+  };
+}
+
+function createDefaultEmergencyItem(id = "emg-1"): EmergencyDropItem {
+  return {
+    id,
+    category: EMERGENCY_ITEM_CATEGORIES[0],
+    urgency: EMERGENCY_URGENCY_OPTIONS[0],
+    pickupFrom: "",
+    itemDetails: "",
+    paymentHandling: EMERGENCY_PAYMENT_OPTIONS[0],
+    cashAmount: "",
+  };
+}
+
+function createDefaultParcelItem(
+  storeBrand: BrandOption,
+  id = "pcl-1"
+): ParcelOrderItem {
+  return {
+    id,
+    storeBrand,
+    paymentType: "Prepaid",
+    codAmount: "",
+    note: "",
   };
 }
 
@@ -82,10 +146,10 @@ export default function HomePage() {
   // Order Source & Details
   const [brand, setBrand] = useState<BrandOption>("Flipkart");
 
-  // Non-Domino's Fields
-  const [paymentType, setPaymentType] = useState<OrderPaymentType>("Prepaid");
-  const [codAmountInput, setCodAmountInput] = useState("");
-  const [parcelNote, setParcelNote] = useState("");
+  // Non-Domino's Online Store Parcel Fields
+  const [parcelItems, setParcelItems] = useState<ParcelOrderItem[]>([
+    createDefaultParcelItem("Flipkart"),
+  ]);
 
   // Domino's Fields
   const [dominosItems, setDominosItems] = useState<DominosOrderItem[]>([
@@ -95,17 +159,15 @@ export default function HomePage() {
   const [menuModalItemId, setMenuModalItemId] = useState<string | null>(null);
 
   // Emergency Courier Drop Fields
-  const [emergencyCategory, setEmergencyCategory] =
-    useState<EmergencyItemCategory>(EMERGENCY_ITEM_CATEGORIES[0]);
-  const [emergencyUrgency, setEmergencyUrgency] = useState<EmergencyUrgency>(
-    EMERGENCY_URGENCY_OPTIONS[0]
-  );
-  const [emergencyPickupFrom, setEmergencyPickupFrom] = useState("");
-  const [emergencyItemDetails, setEmergencyItemDetails] = useState("");
-  const [emergencyPaymentHandling, setEmergencyPaymentHandling] =
-    useState<EmergencyPaymentHandling>(EMERGENCY_PAYMENT_OPTIONS[0]);
-  const [emergencyCashAmount, setEmergencyCashAmount] = useState("");
+  const [emergencyItems, setEmergencyItems] = useState<EmergencyDropItem[]>([
+    createDefaultEmergencyItem(),
+  ]);
   const [emergencyReceiverInfo, setEmergencyReceiverInfo] = useState("");
+
+  // Cakes Fields
+  const [cakeItems, setCakeItems] = useState<CakeOrderItem[]>([
+    createDefaultCakeItem(),
+  ]);
 
   // Customer & Delivery Location
   const [customerName, setCustomerName] = useState("");
@@ -125,6 +187,7 @@ export default function HomePage() {
   const [copiedMessage, setCopiedMessage] = useState(false);
 
   const isDominos = brand === "Domino's";
+  const isCakes = brand === "Cakes";
   const isEmergency = brand === "Emergency Courier Drop";
   const cleanPhonePreview = customerPhone.replace(/\D/g, "");
 
@@ -190,13 +253,100 @@ export default function HomePage() {
   }
 
   function handleAddDominosItem() {
-    setDominosItems((prev) => [...prev, createDefaultDominosItem()]);
+    setDominosItems((prev) => [
+      ...prev,
+      createDefaultDominosItem(createUniqueId("dom")),
+    ]);
   }
 
   function handleRemoveDominosItem(itemId: string) {
     setDominosItems((prev) =>
       prev.length > 1 ? prev.filter((item) => item.id !== itemId) : prev
     );
+  }
+
+  function updateCakeItem(
+    itemId: string,
+    patch: Partial<Omit<CakeOrderItem, "id">>
+  ) {
+    setCakeItems((prev) =>
+      prev.map((item) => (item.id === itemId ? { ...item, ...patch } : item))
+    );
+  }
+
+  function handleAddCakeItem() {
+    setCakeItems((prev) => [
+      ...prev,
+      createDefaultCakeItem(createUniqueId("cake")),
+    ]);
+  }
+
+  function handleRemoveCakeItem(itemId: string) {
+    setCakeItems((prev) =>
+      prev.length > 1 ? prev.filter((item) => item.id !== itemId) : prev
+    );
+  }
+
+  function updateEmergencyItem(
+    itemId: string,
+    patch: Partial<Omit<EmergencyDropItem, "id">>
+  ) {
+    setEmergencyItems((prev) =>
+      prev.map((item) => (item.id === itemId ? { ...item, ...patch } : item))
+    );
+  }
+
+  function handleAddEmergencyItem() {
+    setEmergencyItems((prev) => [
+      ...prev,
+      createDefaultEmergencyItem(createUniqueId("emg")),
+    ]);
+  }
+
+  function handleRemoveEmergencyItem(itemId: string) {
+    setEmergencyItems((prev) =>
+      prev.length > 1 ? prev.filter((item) => item.id !== itemId) : prev
+    );
+  }
+
+  function updateParcelItem(
+    itemId: string,
+    patch: Partial<Omit<ParcelOrderItem, "id">>
+  ) {
+    setParcelItems((prev) =>
+      prev.map((item) => (item.id === itemId ? { ...item, ...patch } : item))
+    );
+  }
+
+  function handleAddParcelItem() {
+    const fallbackStore =
+      !isDominos && !isCakes && !isEmergency ? brand : "Flipkart";
+    setParcelItems((prev) => [
+      ...prev,
+      createDefaultParcelItem(fallbackStore, createUniqueId("pcl")),
+    ]);
+  }
+
+  function handleRemoveParcelItem(itemId: string) {
+    setParcelItems((prev) =>
+      prev.length > 1 ? prev.filter((item) => item.id !== itemId) : prev
+    );
+  }
+
+  function handleBrandChange(nextBrand: BrandOption) {
+    setBrand(nextBrand);
+    setFormError(null);
+    if (
+      nextBrand !== "Domino's" &&
+      nextBrand !== "Cakes" &&
+      nextBrand !== "Emergency Courier Drop"
+    ) {
+      setParcelItems((prev) =>
+        prev.map((item, idx) =>
+          idx === 0 ? { ...item, storeBrand: nextBrand } : item
+        )
+      );
+    }
   }
 
   function handleShareGpsLocation() {
@@ -245,11 +395,16 @@ export default function HomePage() {
     }
 
     if (isEmergency) {
-      if (emergencyPickupFrom.trim().length < 3) {
-        return "Please enter where our rider should pick up the urgent item.";
-      }
-      if (emergencyItemDetails.trim().length < 3) {
-        return "Please describe what needs to be dropped urgently.";
+      for (let i = 0; i < emergencyItems.length; i++) {
+        const entry = emergencyItems[i];
+        const label =
+          emergencyItems.length > 1 ? ` for Urgent Item #${i + 1}` : "";
+        if (entry.pickupFrom.trim().length < 3) {
+          return `Please enter where our rider should pick up the item${label}.`;
+        }
+        if (entry.itemDetails.trim().length < 3) {
+          return `Please describe what needs to be dropped urgently${label}.`;
+        }
       }
     }
 
@@ -298,37 +453,17 @@ export default function HomePage() {
       const category = DOMINOS_CATEGORIES.find(
         (c) => c.id === entry.categoryId
       );
-      const selectedMeta = category?.items.find(
-        (m) => m.name === entry.itemName
-      );
-      const showSizeAndCrust =
-        Boolean(category?.hasSizeAndCrust) &&
-        !selectedMeta?.isFixedPriceFormat;
       const itemName =
         entry.itemName === CUSTOM_ITEM_VALUE
           ? entry.customItemName.trim() || "Custom Item"
           : entry.itemName;
-      const unitPrice =
-        entry.itemName === CUSTOM_ITEM_VALUE
-          ? null
-          : getDominosItemUnitPrice(
-              entry.categoryId,
-              entry.itemName,
-              entry.size,
-              entry.crust
-            );
-      const linePrice =
-        unitPrice !== null ? Math.round(unitPrice * entry.quantity) : null;
-
       return {
         id: entry.id,
         quantity: entry.quantity,
         itemName,
         size: entry.size,
-        crust: showSizeAndCrust ? entry.crust : "",
+        crust: category?.hasSizeAndCrust ? entry.crust : "",
         categoryName: category?.name ?? "Menu",
-        unitPrice,
-        linePrice,
       };
     });
   }
@@ -337,68 +472,64 @@ export default function HomePage() {
     const lines: string[] = [];
 
     if (isDominos) {
-      const resolvedItems = getResolvedDominosSummaryLines();
-      const approxSum = resolvedItems.reduce(
-        (sum, item) => sum + (item.linePrice ?? 0),
-        0
-      );
-      const hasAnyUnpriced = resolvedItems.some(
-        (item) => item.linePrice === null
-      );
-
       lines.push("*NEW DOMINO'S ORDER REQUEST*");
       lines.push("*Order From:* Domino's");
       lines.push("");
       lines.push("*Domino's Items:*");
-      resolvedItems.forEach((item, index) => {
+      getResolvedDominosSummaryLines().forEach((item, index) => {
         const crustPart = item.crust ? ` | Crust: ${item.crust}` : "";
-        const pricePart =
-          item.linePrice !== null ? ` ~ Approx. ₹${item.linePrice}` : "";
         lines.push(
-          `${index + 1}. ${item.quantity}x ${item.itemName} (${item.size}${crustPart}) [${item.categoryName}]${pricePart}`
+          `${index + 1}. ${item.quantity}x ${item.itemName} (${item.size}${crustPart}) [${item.categoryName}]`
         );
       });
-      if (approxSum > 0) {
-        lines.push(
-          `*Approx. Domino's Total:* ₹${approxSum}${
-            hasAnyUnpriced ? " + custom/unpriced item" : ""
-          } (Without delivery charges & GST)`
-        );
-      }
       if (dominosNotes.trim()) {
         lines.push(`*Extra Instructions:* ${dominosNotes.trim()}`);
       }
+    } else if (isCakes) {
+      lines.push("*NEW CAKE ORDER REQUEST*");
+      lines.push("");
+      lines.push("*Cakes:*");
+      cakeItems.forEach((cake, index) => {
+        const msgPart = cake.message.trim()
+          ? ` | Message: "${cake.message.trim()}"`
+          : "";
+        lines.push(`${index + 1}. ${cake.flavour} Cake${msgPart}`);
+      });
     } else if (isEmergency) {
       lines.push("*URGENT: EMERGENCY COURIER DROP*");
-      lines.push(`*Priority:* ${emergencyUrgency}`);
-      lines.push(`*Item Category:* ${emergencyCategory}`);
-      lines.push(`*Item Details:* ${emergencyItemDetails.trim()}`);
-      lines.push(`*Pickup From:* ${emergencyPickupFrom.trim()}`);
-      const cashClean = emergencyCashAmount.trim();
-      const cashLine =
-        emergencyPaymentHandling === "Prepaid / No Cash Needed"
-          ? emergencyPaymentHandling
-          : cashClean
-          ? `${emergencyPaymentHandling} (₹${cashClean})`
-          : emergencyPaymentHandling;
-      lines.push(`*Cash Handling:* ${cashLine}`);
+      lines.push("");
+      lines.push("*Urgent Items:*");
+      emergencyItems.forEach((item, index) => {
+        const cashClean = item.cashAmount.trim();
+        const cashLine =
+          item.paymentHandling === "Prepaid / No Cash Needed"
+            ? item.paymentHandling
+            : cashClean
+            ? `${item.paymentHandling} (₹${cashClean})`
+            : item.paymentHandling;
+        lines.push(
+          `${index + 1}. [${item.urgency}] ${item.category}: ${item.itemDetails.trim()} | Pickup: ${item.pickupFrom.trim()} | Cash: ${cashLine}`
+        );
+      });
       if (emergencyReceiverInfo.trim()) {
         lines.push(`*Receiver Contact:* ${emergencyReceiverInfo.trim()}`);
       }
     } else {
       lines.push("*NEW ONLINE ORDER PICKUP REQUEST*");
-      lines.push(`*Brand / Store:* ${brand}`);
-      const codClean = codAmountInput.trim();
-      const paymentLine =
-        paymentType === "Prepaid"
-          ? "Prepaid (Already Paid Online)"
-          : codClean
-          ? `Postpaid (Cash on Delivery - ₹${codClean})`
-          : "Postpaid (Cash on Delivery)";
-      lines.push(`*Payment Type:* ${paymentLine}`);
-      if (parcelNote.trim()) {
-        lines.push(`*Parcel Details / Note:* ${parcelNote.trim()}`);
-      }
+      lines.push("");
+      lines.push("*Parcels:*");
+      parcelItems.forEach((item, index) => {
+        const storeName = index === 0 ? brand : item.storeBrand;
+        const codClean = item.codAmount.trim();
+        const paymentLine =
+          item.paymentType === "Prepaid"
+            ? "Prepaid (Already Paid Online)"
+            : codClean
+            ? `Postpaid (COD - ₹${codClean})`
+            : "Postpaid (COD)";
+        const notePart = item.note.trim() ? ` | Note: ${item.note.trim()}` : "";
+        lines.push(`${index + 1}. ${storeName} · ${paymentLine}${notePart}`);
+      });
     }
 
     lines.push("");
@@ -452,19 +583,13 @@ export default function HomePage() {
     setSubmittedPayload(null);
     setStep(1);
     setBrand("Flipkart");
-    setPaymentType("Prepaid");
-    setCodAmountInput("");
-    setParcelNote("");
+    setParcelItems([createDefaultParcelItem("Flipkart")]);
     setDominosItems([createDefaultDominosItem()]);
     setDominosNotes("");
     setMenuModalItemId(null);
-    setEmergencyCategory(EMERGENCY_ITEM_CATEGORIES[0]);
-    setEmergencyUrgency(EMERGENCY_URGENCY_OPTIONS[0]);
-    setEmergencyPickupFrom("");
-    setEmergencyItemDetails("");
-    setEmergencyPaymentHandling(EMERGENCY_PAYMENT_OPTIONS[0]);
-    setEmergencyCashAmount("");
+    setEmergencyItems([createDefaultEmergencyItem()]);
     setEmergencyReceiverInfo("");
+    setCakeItems([createDefaultCakeItem()]);
     setCustomerName("");
     setCustomerPhone("");
     setDeliveryArea(DELIVERY_AREAS[0]);
@@ -485,27 +610,27 @@ export default function HomePage() {
   }
 
   const resolvedDominosPreview = getResolvedDominosSummaryLines();
-  const dominosApproxTotal = resolvedDominosPreview.reduce(
-    (sum, item) => sum + (item.linePrice ?? 0),
-    0
-  );
-  const hasUnpricedDominosItem = resolvedDominosPreview.some(
-    (item) => item.linePrice === null
-  );
 
   const compactOrderPreview = isDominos
     ? `${resolvedDominosPreview
         .map((i) => `${i.quantity}x ${i.itemName} (${i.size})`)
         .join(", ")}`
+    : isCakes
+    ? cakeItems.map((c) => `${c.flavour} Cake`).join(", ")
     : isEmergency
-    ? `${emergencyItemDetails.trim() || emergencyCategory} · From ${
-        emergencyPickupFrom.trim() || "Pickup"
-      }`
-    : `${brand} · ${paymentType}${
-        paymentType === "Postpaid" && codAmountInput.trim()
-          ? ` (₹${codAmountInput.trim()})`
-          : ""
-      }`;
+    ? emergencyItems
+        .map((e) => e.itemDetails.trim() || e.category)
+        .join(", ")
+    : parcelItems
+        .map((p, idx) => {
+          const store = idx === 0 ? brand : p.storeBrand;
+          return `${store} (${p.paymentType}${
+            p.paymentType === "Postpaid" && p.codAmount.trim()
+              ? ` ₹${p.codAmount.trim()}`
+              : ""
+          })`;
+        })
+        .join(", ");
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col bg-[#F8FAFC] text-[#0F172A] sm:border-x sm:border-[#E2E8F0] sm:shadow-sm">
@@ -685,6 +810,11 @@ export default function HomePage() {
                           className="h-5 w-5 text-[#059669]"
                           aria-hidden="true"
                         />
+                      ) : isCakes ? (
+                        <Cake
+                          className="h-5 w-5 text-[#059669]"
+                          aria-hidden="true"
+                        />
                       ) : isEmergency ? (
                         <Zap
                           className="h-5 w-5 text-[#D97706]"
@@ -717,10 +847,9 @@ export default function HomePage() {
                   <select
                     id="brand-select"
                     value={brand}
-                    onChange={(e) => {
-                      setBrand(e.target.value as BrandOption);
-                      setFormError(null);
-                    }}
+                    onChange={(e) =>
+                      handleBrandChange(e.target.value as BrandOption)
+                    }
                     className="min-h-[52px] w-full rounded-xl border-2 border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-lg font-bold text-[#0F172A] focus:border-[#059669] focus:bg-white"
                   >
                     {BRAND_OPTIONS.map((opt) => (
@@ -816,25 +945,12 @@ export default function HomePage() {
                                   </button>
                                 </div>
 
-                                {/* Selected Domino's Item Card with Photo & Live Approx Price */}
+                                {/* Selected Domino's Item Card with Photo */}
                                 {(() => {
                                   const selectedMeta =
                                     currentCategory.items.find(
                                       (m) => m.name === entry.itemName
                                     );
-                                  const unitPrice =
-                                    entry.itemName === CUSTOM_ITEM_VALUE
-                                      ? null
-                                      : getDominosItemUnitPrice(
-                                          entry.categoryId,
-                                          entry.itemName,
-                                          entry.size,
-                                          entry.crust
-                                        );
-                                  const linePrice =
-                                    unitPrice !== null
-                                      ? Math.round(unitPrice * entry.quantity)
-                                      : null;
                                   return (
                                     <button
                                       type="button"
@@ -860,16 +976,9 @@ export default function HomePage() {
                                               "Custom Item (Type below)"
                                             : entry.itemName}
                                         </p>
-                                        <div className="mt-0.5 flex flex-wrap items-center justify-between gap-1">
-                                          <span className="text-sm font-extrabold tabular-nums text-[#047857]">
-                                            {linePrice !== null
-                                              ? `Approx. ₹${linePrice}`
-                                              : "Price on WhatsApp"}
-                                          </span>
-                                          <span className="text-xs font-semibold text-[#475569]">
-                                            Tap to change
-                                          </span>
-                                        </div>
+                                        <p className="mt-0.5 text-sm font-semibold text-[#059669]">
+                                          Tap to browse photos
+                                        </p>
                                       </div>
                                     </button>
                                   );
@@ -903,16 +1012,9 @@ export default function HomePage() {
                                           showDietaryBadge
                                           className="h-16 w-full"
                                         />
-                                        <div className="flex flex-1 flex-col justify-between px-1.5 py-1">
-                                          <span className="line-clamp-2 text-xs font-bold leading-tight text-[#0F172A]">
-                                            {menuItem.name}
-                                          </span>
-                                          {menuItem.basePrice !== null && (
-                                            <span className="mt-0.5 text-xs font-extrabold tabular-nums text-[#047857]">
-                                              ₹{Math.round(menuItem.basePrice)}
-                                            </span>
-                                          )}
-                                        </div>
+                                        <span className="line-clamp-2 px-1.5 py-1 text-xs font-bold leading-tight text-[#0F172A]">
+                                          {menuItem.name}
+                                        </span>
                                       </button>
                                     );
                                   })}
@@ -937,11 +1039,6 @@ export default function HomePage() {
                                       >
                                         {menuItem.isVeg ? "🟢 " : "🔴 "}
                                         {menuItem.name}
-                                        {menuItem.basePrice !== null
-                                          ? ` (~₹${Math.round(
-                                              menuItem.basePrice
-                                            )})`
-                                          : ""}
                                       </option>
                                     )
                                   )}
@@ -966,159 +1063,108 @@ export default function HomePage() {
                               )}
 
                               {/* Size + Quantity Side-by-Side to save vertical mobile space */}
-                              {(() => {
-                                const selectedMeta =
-                                  currentCategory.items.find(
-                                    (m) => m.name === entry.itemName
-                                  );
-                                const showSizeAndCrust =
-                                  currentCategory.hasSizeAndCrust &&
-                                  !selectedMeta?.isFixedPriceFormat;
-                                const isLargeSize = entry.size
-                                  .toLowerCase()
-                                  .includes("large");
-
-                                return (
-                                  <>
-                                    <div className="grid grid-cols-5 gap-2.5">
-                                      <div className="col-span-3">
-                                        <label
-                                          htmlFor={`dom-size-${entry.id}`}
-                                          className="mb-1 block text-base font-bold text-[#0F172A]"
-                                        >
-                                          Size
-                                        </label>
-                                        {showSizeAndCrust ? (
-                                          <select
-                                            id={`dom-size-${entry.id}`}
-                                            value={entry.size}
-                                            onChange={(e) => {
-                                              const nextSize = e.target.value;
-                                              const nextIsLarge = nextSize
-                                                .toLowerCase()
-                                                .includes("large");
-                                              updateDominosItem(entry.id, {
-                                                size: nextSize,
-                                                ...(nextIsLarge
-                                                  ? {
-                                                      crust:
-                                                        DOMINOS_CRUST_OPTIONS[0],
-                                                    }
-                                                  : {}),
-                                              });
-                                            }}
-                                            className="min-h-[48px] w-full rounded-xl border-2 border-[#E2E8F0] bg-white px-2.5 py-2 text-base font-semibold text-[#0F172A] focus:border-[#059669]"
-                                          >
-                                            {currentCategory.availableSizes.map(
-                                              (sz) => (
-                                                <option key={sz} value={sz}>
-                                                  {sz}
-                                                </option>
-                                              )
-                                            )}
-                                          </select>
-                                        ) : (
-                                          <div className="flex min-h-[48px] items-center rounded-xl border-2 border-[#E2E8F0] bg-white px-3 py-2 text-sm font-bold text-[#475569]">
-                                            {selectedMeta?.isFixedPriceFormat &&
-                                            selectedMeta.name
-                                              .toLowerCase()
-                                              .includes("volcano")
-                                              ? "Regular Plus (Cheese Volcano)"
-                                              : currentCategory
-                                                  .availableSizes[0] ??
-                                                "Standard Pack"}
-                                          </div>
-                                        )}
-                                      </div>
-
-                                      <div className="col-span-2">
-                                        <span className="mb-1 block text-base font-bold text-[#0F172A]">
-                                          Qty
-                                        </span>
-                                        <div className="flex min-h-[48px] items-center justify-between rounded-xl border-2 border-[#E2E8F0] bg-white px-1">
-                                          <button
-                                            type="button"
-                                            aria-label="Decrease quantity"
-                                            onClick={() =>
-                                              updateDominosItem(entry.id, {
-                                                quantity: Math.max(
-                                                  1,
-                                                  entry.quantity - 1
-                                                ),
-                                              })
-                                            }
-                                            className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#F1F5F9] text-[#0F172A]"
-                                          >
-                                            <Minus
-                                              className="h-4 w-4"
-                                              aria-hidden="true"
-                                            />
-                                          </button>
-                                          <span className="text-lg font-extrabold tabular-nums text-[#0F172A]">
-                                            {entry.quantity}
-                                          </span>
-                                          <button
-                                            type="button"
-                                            aria-label="Increase quantity"
-                                            onClick={() =>
-                                              updateDominosItem(entry.id, {
-                                                quantity: Math.min(
-                                                  20,
-                                                  entry.quantity + 1
-                                                ),
-                                              })
-                                            }
-                                            className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#059669] text-white"
-                                          >
-                                            <Plus
-                                              className="h-4 w-4"
-                                              aria-hidden="true"
-                                            />
-                                          </button>
-                                        </div>
-                                      </div>
-                                    </div>
-
-                                    {showSizeAndCrust && (
-                                      <div>
-                                        <label
-                                          htmlFor={`dom-crust-${entry.id}`}
-                                          className="mb-1 block text-base font-bold text-[#0F172A]"
-                                        >
-                                          Crust
-                                        </label>
-                                        <select
-                                          id={`dom-crust-${entry.id}`}
-                                          value={
-                                            isLargeSize
-                                              ? DOMINOS_CRUST_OPTIONS[0]
-                                              : entry.crust
-                                          }
-                                          disabled={isLargeSize}
-                                          onChange={(e) =>
-                                            updateDominosItem(entry.id, {
-                                              crust: e.target.value,
-                                            })
-                                          }
-                                          className="min-h-[48px] w-full rounded-xl border-2 border-[#E2E8F0] bg-white px-3 py-2 text-base font-semibold text-[#0F172A] focus:border-[#059669] disabled:bg-[#F1F5F9] disabled:text-[#475569]"
-                                        >
-                                          {(isLargeSize
-                                            ? [DOMINOS_CRUST_OPTIONS[0]]
-                                            : DOMINOS_CRUST_OPTIONS
-                                          ).map((crustOpt) => (
-                                            <option
-                                              key={crustOpt}
-                                              value={crustOpt}
-                                            >
-                                              {crustOpt}
-                                            </option>
-                                          ))}
-                                        </select>
-                                      </div>
+                              <div className="grid grid-cols-5 gap-2.5">
+                                <div className="col-span-3">
+                                  <label
+                                    htmlFor={`dom-size-${entry.id}`}
+                                    className="mb-1 block text-base font-bold text-[#0F172A]"
+                                  >
+                                    Size
+                                  </label>
+                                  <select
+                                    id={`dom-size-${entry.id}`}
+                                    value={entry.size}
+                                    onChange={(e) =>
+                                      updateDominosItem(entry.id, {
+                                        size: e.target.value,
+                                      })
+                                    }
+                                    className="min-h-[48px] w-full rounded-xl border-2 border-[#E2E8F0] bg-white px-2.5 py-2 text-base font-semibold text-[#0F172A] focus:border-[#059669]"
+                                  >
+                                    {currentCategory.availableSizes.map(
+                                      (sz) => (
+                                        <option key={sz} value={sz}>
+                                          {sz}
+                                        </option>
+                                      )
                                     )}
-                                  </>
-                                );
-                              })()}
+                                  </select>
+                                </div>
+
+                                <div className="col-span-2">
+                                  <span className="mb-1 block text-base font-bold text-[#0F172A]">
+                                    Qty
+                                  </span>
+                                  <div className="flex min-h-[48px] items-center justify-between rounded-xl border-2 border-[#E2E8F0] bg-white px-1">
+                                    <button
+                                      type="button"
+                                      aria-label="Decrease quantity"
+                                      onClick={() =>
+                                        updateDominosItem(entry.id, {
+                                          quantity: Math.max(
+                                            1,
+                                            entry.quantity - 1
+                                          ),
+                                        })
+                                      }
+                                      className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#F1F5F9] text-[#0F172A]"
+                                    >
+                                      <Minus
+                                        className="h-4 w-4"
+                                        aria-hidden="true"
+                                      />
+                                    </button>
+                                    <span className="text-lg font-extrabold tabular-nums text-[#0F172A]">
+                                      {entry.quantity}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      aria-label="Increase quantity"
+                                      onClick={() =>
+                                        updateDominosItem(entry.id, {
+                                          quantity: Math.min(
+                                            20,
+                                            entry.quantity + 1
+                                          ),
+                                        })
+                                      }
+                                      className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#059669] text-white"
+                                    >
+                                      <Plus
+                                        className="h-4 w-4"
+                                        aria-hidden="true"
+                                      />
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+
+                              {currentCategory.hasSizeAndCrust && (
+                                <div>
+                                  <label
+                                    htmlFor={`dom-crust-${entry.id}`}
+                                    className="mb-1 block text-base font-bold text-[#0F172A]"
+                                  >
+                                    Crust
+                                  </label>
+                                  <select
+                                    id={`dom-crust-${entry.id}`}
+                                    value={entry.crust}
+                                    onChange={(e) =>
+                                      updateDominosItem(entry.id, {
+                                        crust: e.target.value,
+                                      })
+                                    }
+                                    className="min-h-[48px] w-full rounded-xl border-2 border-[#E2E8F0] bg-white px-3 py-2 text-base font-semibold text-[#0F172A] focus:border-[#059669]"
+                                  >
+                                    {DOMINOS_CRUST_OPTIONS.map((crustOpt) => (
+                                      <option key={crustOpt} value={crustOpt}>
+                                        {crustOpt}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                              )}
                             </div>
                           </div>
                         );
@@ -1141,171 +1187,279 @@ export default function HomePage() {
                         placeholder="Extra notes (optional, e.g. oregano)"
                         className="min-h-[48px] w-full rounded-xl border-2 border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2 text-base font-medium text-[#0F172A] placeholder:text-[#64748B] focus:border-[#059669] focus:bg-white"
                       />
+                    </div>
+                  ) : isCakes ? (
+                    /* Cakes Compact Mobile Fields (No Weight / Preference) */
+                    <div className="mt-4 space-y-3 border-t border-[#E2E8F0] pt-4">
+                      {cakeItems.map((entry, idx) => (
+                        <div
+                          key={entry.id}
+                          className="space-y-2.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5"
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="text-base font-extrabold text-[#0F172A]">
+                              Cake #{idx + 1}
+                            </span>
+                            {cakeItems.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveCakeItem(entry.id)}
+                                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm font-bold text-[#B45309] hover:bg-[#FFFBEB]"
+                              >
+                                <Trash2
+                                  className="h-4 w-4"
+                                  aria-hidden="true"
+                                />
+                                <span>Remove</span>
+                              </button>
+                            )}
+                          </div>
 
-                      {/* Live Estimated Domino's Total + Small "Without Delivery Charges" Note */}
-                      <div className="rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-3.5 py-3">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-base font-bold text-[#0F172A]">
-                            Approx. Domino&apos;s Total
-                          </span>
-                          <span className="text-lg font-extrabold tabular-nums text-[#047857]">
-                            {dominosApproxTotal > 0
-                              ? `₹${dominosApproxTotal}${
-                                  hasUnpricedDominosItem ? " +" : ""
-                                }`
-                              : "Confirmed on WhatsApp"}
-                          </span>
+                          <div>
+                            <label
+                              htmlFor={`cake-flavour-${entry.id}`}
+                              className="mb-1 block text-base font-bold text-[#0F172A]"
+                            >
+                              Cake Flavour
+                            </label>
+                            <select
+                              id={`cake-flavour-${entry.id}`}
+                              value={entry.flavour}
+                              onChange={(e) =>
+                                updateCakeItem(entry.id, {
+                                  flavour: e.target.value as CakeFlavour,
+                                })
+                              }
+                              className="min-h-[50px] w-full rounded-xl border-2 border-[#E2E8F0] bg-white px-3.5 py-2 text-lg font-bold text-[#0F172A] focus:border-[#059669]"
+                            >
+                              {CAKE_FLAVOURS.map((flavour) => (
+                                <option key={flavour} value={flavour}>
+                                  {flavour}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div>
+                            <label
+                              htmlFor={`cake-msg-${entry.id}`}
+                              className="mb-1 block text-base font-bold text-[#0F172A]"
+                            >
+                              Message on Cake (Optional)
+                            </label>
+                            <input
+                              id={`cake-msg-${entry.id}`}
+                              type="text"
+                              value={entry.message}
+                              onChange={(e) =>
+                                updateCakeItem(entry.id, {
+                                  message: e.target.value,
+                                })
+                              }
+                              placeholder="e.g., Happy Birthday Anisha"
+                              className="min-h-[48px] w-full rounded-xl border-2 border-[#E2E8F0] bg-white px-3.5 py-2 text-base font-medium text-[#0F172A] placeholder:text-[#64748B] focus:border-[#059669]"
+                            />
+                          </div>
                         </div>
-                        <p className="mt-1 text-xs font-semibold leading-snug text-[#047857]">
-                          Note: Approximate Domino&apos;s menu price only —
-                          without delivery charges &amp; GST. Exact bill
-                          confirmed on WhatsApp.
-                        </p>
-                      </div>
+                      ))}
+
+                      <button
+                        type="button"
+                        onClick={handleAddCakeItem}
+                        className="inline-flex min-h-[48px] w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-[#CBD5E1] bg-white px-4 py-2 text-base font-bold text-[#0F172A] hover:border-[#059669]"
+                      >
+                        <Plus className="h-5 w-5" aria-hidden="true" />
+                        <span>Add Another Cake</span>
+                      </button>
                     </div>
                   ) : isEmergency ? (
                     /* Emergency Courier Drop Compact Mobile Fields */
                     <div className="mt-4 space-y-3 border-t border-[#E2E8F0] pt-4">
-                      <div className="grid grid-cols-2 gap-2.5">
-                        <div>
-                          <label
-                            htmlFor="emergency-category-select"
-                            className="mb-1 block text-base font-bold text-[#0F172A]"
-                          >
-                            Item Type
-                          </label>
-                          <select
-                            id="emergency-category-select"
-                            value={emergencyCategory}
-                            onChange={(e) =>
-                              setEmergencyCategory(
-                                e.target.value as EmergencyItemCategory
-                              )
-                            }
-                            className="min-h-[48px] w-full rounded-xl border-2 border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-2 text-base font-semibold text-[#0F172A] focus:border-[#059669]"
-                          >
-                            {EMERGENCY_ITEM_CATEGORIES.map((cat) => (
-                              <option key={cat} value={cat}>
-                                {cat}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-
-                        <div>
-                          <label
-                            htmlFor="emergency-urgency-select"
-                            className="mb-1 block text-base font-bold text-[#92400E]"
-                          >
-                            Urgency
-                          </label>
-                          <select
-                            id="emergency-urgency-select"
-                            value={emergencyUrgency}
-                            onChange={(e) =>
-                              setEmergencyUrgency(
-                                e.target.value as EmergencyUrgency
-                              )
-                            }
-                            className="min-h-[48px] w-full rounded-xl border-2 border-[#D97706] bg-[#FFFBEB] px-2.5 py-2 text-base font-bold text-[#92400E]"
-                          >
-                            {EMERGENCY_URGENCY_OPTIONS.map((urg) => (
-                              <option key={urg} value={urg}>
-                                {urg}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      </div>
-
-                      <div>
-                        <label
-                          htmlFor="emergency-pickup-input"
-                          className="mb-1 block text-base font-bold text-[#0F172A]"
+                      {emergencyItems.map((entry, idx) => (
+                        <div
+                          key={entry.id}
+                          className="space-y-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5"
                         >
-                          Pickup From (Required)
-                        </label>
-                        <input
-                          id="emergency-pickup-input"
-                          type="text"
-                          value={emergencyPickupFrom}
-                          onChange={(e) =>
-                            setEmergencyPickupFrom(e.target.value)
-                          }
-                          placeholder="e.g., Singtam Pharmacy or Sahil niwas gate"
-                          className="min-h-[50px] w-full rounded-xl border-2 border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2 text-base font-medium text-[#0F172A] placeholder:text-[#64748B] focus:border-[#059669] focus:bg-white"
-                        />
-                      </div>
+                          <div className="flex items-center justify-between">
+                            <span className="text-base font-extrabold text-[#0F172A]">
+                              Urgent Item #{idx + 1}
+                            </span>
+                            {emergencyItems.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleRemoveEmergencyItem(entry.id)
+                                }
+                                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm font-bold text-[#B45309] hover:bg-[#FFFBEB]"
+                              >
+                                <Trash2
+                                  className="h-4 w-4"
+                                  aria-hidden="true"
+                                />
+                                <span>Remove</span>
+                              </button>
+                            )}
+                          </div>
 
-                      <div>
-                        <label
-                          htmlFor="emergency-details-input"
-                          className="mb-1 block text-base font-bold text-[#0F172A]"
-                        >
-                          What Needs Urgent Drop? (Required)
-                        </label>
-                        <input
-                          id="emergency-details-input"
-                          type="text"
-                          value={emergencyItemDetails}
-                          onChange={(e) =>
-                            setEmergencyItemDetails(e.target.value)
-                          }
-                          placeholder="e.g., Medicine bag, house keys, envelope"
-                          className="min-h-[50px] w-full rounded-xl border-2 border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2 text-base font-medium text-[#0F172A] placeholder:text-[#64748B] focus:border-[#059669] focus:bg-white"
-                        />
-                      </div>
+                          <div className="grid grid-cols-2 gap-2.5">
+                            <div>
+                              <label
+                                htmlFor={`emg-cat-${entry.id}`}
+                                className="mb-1 block text-base font-bold text-[#0F172A]"
+                              >
+                                Item Type
+                              </label>
+                              <select
+                                id={`emg-cat-${entry.id}`}
+                                value={entry.category}
+                                onChange={(e) =>
+                                  updateEmergencyItem(entry.id, {
+                                    category: e.target
+                                      .value as EmergencyItemCategory,
+                                  })
+                                }
+                                className="min-h-[48px] w-full rounded-xl border-2 border-[#E2E8F0] bg-white px-2.5 py-2 text-base font-semibold text-[#0F172A] focus:border-[#059669]"
+                              >
+                                {EMERGENCY_ITEM_CATEGORIES.map((cat) => (
+                                  <option key={cat} value={cat}>
+                                    {cat}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
 
-                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                        <div>
-                          <label
-                            htmlFor="emergency-payment-select"
-                            className="mb-1 block text-base font-bold text-[#0F172A]"
-                          >
-                            Cash Handling
-                          </label>
-                          <select
-                            id="emergency-payment-select"
-                            value={emergencyPaymentHandling}
-                            onChange={(e) =>
-                              setEmergencyPaymentHandling(
-                                e.target.value as EmergencyPaymentHandling
-                              )
-                            }
-                            className="min-h-[48px] w-full rounded-xl border-2 border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-base font-semibold text-[#0F172A]"
-                          >
-                            {EMERGENCY_PAYMENT_OPTIONS.map((opt) => (
-                              <option key={opt} value={opt}>
-                                {opt}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
+                            <div>
+                              <label
+                                htmlFor={`emg-urg-${entry.id}`}
+                                className="mb-1 block text-base font-bold text-[#92400E]"
+                              >
+                                Urgency
+                              </label>
+                              <select
+                                id={`emg-urg-${entry.id}`}
+                                value={entry.urgency}
+                                onChange={(e) =>
+                                  updateEmergencyItem(entry.id, {
+                                    urgency: e.target.value as EmergencyUrgency,
+                                  })
+                                }
+                                className="min-h-[48px] w-full rounded-xl border-2 border-[#D97706] bg-[#FFFBEB] px-2.5 py-2 text-base font-bold text-[#92400E]"
+                              >
+                                {EMERGENCY_URGENCY_OPTIONS.map((urg) => (
+                                  <option key={urg} value={urg}>
+                                    {urg}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          </div>
 
-                        {emergencyPaymentHandling !==
-                          "Prepaid / No Cash Needed" && (
                           <div>
                             <label
-                              htmlFor="emergency-cash-input"
-                              className="mb-1 block text-base font-bold text-[#92400E]"
+                              htmlFor={`emg-pickup-${entry.id}`}
+                              className="mb-1 block text-base font-bold text-[#0F172A]"
                             >
-                              Amount ₹ (Optional)
+                              Pickup From (Required)
                             </label>
                             <input
-                              id="emergency-cash-input"
-                              type="number"
-                              inputMode="numeric"
-                              min={0}
-                              value={emergencyCashAmount}
+                              id={`emg-pickup-${entry.id}`}
+                              type="text"
+                              value={entry.pickupFrom}
                               onChange={(e) =>
-                                setEmergencyCashAmount(e.target.value)
+                                updateEmergencyItem(entry.id, {
+                                  pickupFrom: e.target.value,
+                                })
                               }
-                              placeholder="e.g., 500"
-                              className="min-h-[48px] w-full rounded-xl border-2 border-[#D97706] bg-[#FFFBEB] px-3.5 py-2 text-base font-bold tabular-nums text-[#0F172A]"
+                              placeholder="e.g., Singtam Pharmacy or Sahil niwas gate"
+                              className="min-h-[48px] w-full rounded-xl border-2 border-[#E2E8F0] bg-white px-3.5 py-2 text-base font-medium text-[#0F172A] placeholder:text-[#64748B] focus:border-[#059669]"
                             />
                           </div>
-                        )}
-                      </div>
+
+                          <div>
+                            <label
+                              htmlFor={`emg-details-${entry.id}`}
+                              className="mb-1 block text-base font-bold text-[#0F172A]"
+                            >
+                              What Needs Urgent Drop? (Required)
+                            </label>
+                            <input
+                              id={`emg-details-${entry.id}`}
+                              type="text"
+                              value={entry.itemDetails}
+                              onChange={(e) =>
+                                updateEmergencyItem(entry.id, {
+                                  itemDetails: e.target.value,
+                                })
+                              }
+                              placeholder="e.g., Medicine bag, house keys, envelope"
+                              className="min-h-[48px] w-full rounded-xl border-2 border-[#E2E8F0] bg-white px-3.5 py-2 text-base font-medium text-[#0F172A] placeholder:text-[#64748B] focus:border-[#059669]"
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                            <div>
+                              <label
+                                htmlFor={`emg-pay-${entry.id}`}
+                                className="mb-1 block text-base font-bold text-[#0F172A]"
+                              >
+                                Cash Handling
+                              </label>
+                              <select
+                                id={`emg-pay-${entry.id}`}
+                                value={entry.paymentHandling}
+                                onChange={(e) =>
+                                  updateEmergencyItem(entry.id, {
+                                    paymentHandling: e.target
+                                      .value as EmergencyPaymentHandling,
+                                  })
+                                }
+                                className="min-h-[48px] w-full rounded-xl border-2 border-[#E2E8F0] bg-white px-3 py-2 text-base font-semibold text-[#0F172A]"
+                              >
+                                {EMERGENCY_PAYMENT_OPTIONS.map((opt) => (
+                                  <option key={opt} value={opt}>
+                                    {opt}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+
+                            {entry.paymentHandling !==
+                              "Prepaid / No Cash Needed" && (
+                              <div>
+                                <label
+                                  htmlFor={`emg-cash-${entry.id}`}
+                                  className="mb-1 block text-base font-bold text-[#92400E]"
+                                >
+                                  Amount ₹ (Optional)
+                                </label>
+                                <input
+                                  id={`emg-cash-${entry.id}`}
+                                  type="number"
+                                  inputMode="numeric"
+                                  min={0}
+                                  value={entry.cashAmount}
+                                  onChange={(e) =>
+                                    updateEmergencyItem(entry.id, {
+                                      cashAmount: e.target.value,
+                                    })
+                                  }
+                                  placeholder="e.g., 500"
+                                  className="min-h-[48px] w-full rounded-xl border-2 border-[#D97706] bg-[#FFFBEB] px-3.5 py-2 text-base font-bold tabular-nums text-[#0F172A]"
+                                />
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+
+                      <button
+                        type="button"
+                        onClick={handleAddEmergencyItem}
+                        className="inline-flex min-h-[48px] w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-[#CBD5E1] bg-white px-4 py-2 text-base font-bold text-[#0F172A] hover:border-[#059669]"
+                      >
+                        <Plus className="h-5 w-5" aria-hidden="true" />
+                        <span>Add Another Urgent Item</span>
+                      </button>
 
                       <input
                         id="emergency-receiver-input"
@@ -1319,69 +1473,150 @@ export default function HomePage() {
                       />
                     </div>
                   ) : (
-                    /* Standard E-Commerce Brand (Flipkart, Amazon, Nykaa, Myntra, Ajio, Meesho) */
+                    /* Standard E-Commerce Brand Parcels (Flipkart, Amazon, Nykaa, Myntra, Ajio, Meesho, Mama Earth, Savana) */
                     <div className="mt-4 space-y-3 border-t border-[#E2E8F0] pt-4">
-                      <div>
-                        <label
-                          htmlFor="payment-type-select"
-                          className="mb-1.5 block text-base font-bold text-[#0F172A]"
-                        >
-                          Is This {brand} Order Prepaid or Postpaid?
-                        </label>
-                        <select
-                          id="payment-type-select"
-                          value={paymentType}
-                          onChange={(e) =>
-                            setPaymentType(e.target.value as OrderPaymentType)
-                          }
-                          className="min-h-[52px] w-full rounded-xl border-2 border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-lg font-bold text-[#0F172A] focus:border-[#059669] focus:bg-white"
-                        >
-                          <option value="Prepaid">
-                            Prepaid (Already Paid Online)
-                          </option>
-                          <option value="Postpaid">
-                            Postpaid (Cash on Delivery)
-                          </option>
-                        </select>
-                      </div>
-
-                      {paymentType === "Postpaid" && (
-                        <div>
-                          <label
-                            htmlFor="cod-amount-input"
-                            className="mb-1 block text-base font-bold text-[#92400E]"
+                      {parcelItems.map((entry, idx) => {
+                        const activeStore =
+                          idx === 0 ? brand : entry.storeBrand;
+                        return (
+                          <div
+                            key={entry.id}
+                            className="space-y-2.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5"
                           >
-                            COD Amount in ₹ (Optional)
-                          </label>
-                          <input
-                            id="cod-amount-input"
-                            type="number"
-                            inputMode="numeric"
-                            min={0}
-                            value={codAmountInput}
-                            onChange={(e) => setCodAmountInput(e.target.value)}
-                            placeholder="e.g., 799"
-                            className="min-h-[50px] w-full rounded-xl border-2 border-[#D97706] bg-[#FFFBEB] px-3.5 py-2 text-lg font-bold tabular-nums text-[#0F172A] placeholder:font-medium placeholder:text-[#94A3B8]"
-                          />
-                        </div>
-                      )}
+                            {(parcelItems.length > 1 || idx > 0) && (
+                              <div className="flex items-center justify-between">
+                                <span className="text-base font-extrabold text-[#0F172A]">
+                                  Parcel #{idx + 1}
+                                </span>
+                                {parcelItems.length > 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleRemoveParcelItem(entry.id)
+                                    }
+                                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm font-bold text-[#B45309] hover:bg-[#FFFBEB]"
+                                  >
+                                    <Trash2
+                                      className="h-4 w-4"
+                                      aria-hidden="true"
+                                    />
+                                    <span>Remove</span>
+                                  </button>
+                                )}
+                              </div>
+                            )}
 
-                      <div>
-                        <label
-                          htmlFor="parcel-note-input"
-                          className="mb-1 block text-base font-bold text-[#0F172A]"
-                        >
-                          Parcel Note / Name on Box (Optional)
-                        </label>
-                        <input
-                          id="parcel-note-input"
-                          type="text"
-                          value={parcelNote}
-                          onChange={(e) => setParcelNote(e.target.value)}
-                          placeholder="e.g., 1 shoe box under Kiran"
-                          className="min-h-[50px] w-full rounded-xl border-2 border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2 text-base font-medium text-[#0F172A] placeholder:text-[#64748B] focus:border-[#059669] focus:bg-white"
-                        />
-                      </div>
+                            {idx > 0 && (
+                              <div>
+                                <label
+                                  htmlFor={`parcel-store-${entry.id}`}
+                                  className="mb-1 block text-base font-bold text-[#0F172A]"
+                                >
+                                  Store / Brand
+                                </label>
+                                <select
+                                  id={`parcel-store-${entry.id}`}
+                                  value={entry.storeBrand}
+                                  onChange={(e) =>
+                                    updateParcelItem(entry.id, {
+                                      storeBrand: e.target.value as BrandOption,
+                                    })
+                                  }
+                                  className="min-h-[48px] w-full rounded-xl border-2 border-[#E2E8F0] bg-white px-3 py-2 text-base font-bold text-[#0F172A] focus:border-[#059669]"
+                                >
+                                  {ECOMMERCE_BRAND_OPTIONS.map((opt) => (
+                                    <option key={opt.value} value={opt.value}>
+                                      {opt.label}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            )}
+
+                            <div>
+                              <label
+                                htmlFor={`parcel-pay-${entry.id}`}
+                                className="mb-1 block text-base font-bold text-[#0F172A]"
+                              >
+                                Is This {activeStore} Order Prepaid or Postpaid?
+                              </label>
+                              <select
+                                id={`parcel-pay-${entry.id}`}
+                                value={entry.paymentType}
+                                onChange={(e) =>
+                                  updateParcelItem(entry.id, {
+                                    paymentType: e.target
+                                      .value as OrderPaymentType,
+                                  })
+                                }
+                                className="min-h-[50px] w-full rounded-xl border-2 border-[#E2E8F0] bg-white px-3.5 py-2 text-base font-bold text-[#0F172A] focus:border-[#059669]"
+                              >
+                                <option value="Prepaid">
+                                  Prepaid (Already Paid Online)
+                                </option>
+                                <option value="Postpaid">
+                                  Postpaid (Cash on Delivery)
+                                </option>
+                              </select>
+                            </div>
+
+                            {entry.paymentType === "Postpaid" && (
+                              <div>
+                                <label
+                                  htmlFor={`parcel-cod-${entry.id}`}
+                                  className="mb-1 block text-base font-bold text-[#92400E]"
+                                >
+                                  COD Amount in ₹ (Optional)
+                                </label>
+                                <input
+                                  id={`parcel-cod-${entry.id}`}
+                                  type="number"
+                                  inputMode="numeric"
+                                  min={0}
+                                  value={entry.codAmount}
+                                  onChange={(e) =>
+                                    updateParcelItem(entry.id, {
+                                      codAmount: e.target.value,
+                                    })
+                                  }
+                                  placeholder="e.g., 799"
+                                  className="min-h-[48px] w-full rounded-xl border-2 border-[#D97706] bg-[#FFFBEB] px-3.5 py-2 text-base font-bold tabular-nums text-[#0F172A] placeholder:font-medium placeholder:text-[#94A3B8]"
+                                />
+                              </div>
+                            )}
+
+                            <div>
+                              <label
+                                htmlFor={`parcel-note-${entry.id}`}
+                                className="mb-1 block text-base font-bold text-[#0F172A]"
+                              >
+                                Parcel Note / Name on Box (Optional)
+                              </label>
+                              <input
+                                id={`parcel-note-${entry.id}`}
+                                type="text"
+                                value={entry.note}
+                                onChange={(e) =>
+                                  updateParcelItem(entry.id, {
+                                    note: e.target.value,
+                                  })
+                                }
+                                placeholder="e.g., 1 shoe box under Kiran"
+                                className="min-h-[48px] w-full rounded-xl border-2 border-[#E2E8F0] bg-white px-3.5 py-2 text-base font-medium text-[#0F172A] placeholder:text-[#64748B] focus:border-[#059669]"
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+
+                      <button
+                        type="button"
+                        onClick={handleAddParcelItem}
+                        className="inline-flex min-h-[48px] w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-[#CBD5E1] bg-white px-4 py-2 text-base font-bold text-[#0F172A] hover:border-[#059669]"
+                      >
+                        <Plus className="h-5 w-5" aria-hidden="true" />
+                        <span>Add Another Parcel</span>
+                      </button>
                     </div>
                   )}
                 </section>
@@ -1533,7 +1768,7 @@ export default function HomePage() {
                   </div>
                 </section>
 
-                {/* Compact Order Summary Strip */}
+                {/* Compact 3-Line Order Summary Strip */}
                 <section className="rounded-2xl border border-[#E2E8F0] bg-white px-4 py-3 text-base">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-semibold text-[#475569]">Order</span>
@@ -1541,22 +1776,6 @@ export default function HomePage() {
                       {compactOrderPreview}
                     </span>
                   </div>
-                  {isDominos && dominosApproxTotal > 0 && (
-                    <div className="mt-1.5 border-t border-[#F1F5F9] pt-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-[#475569]">
-                          Approx. Menu Total
-                        </span>
-                        <span className="font-extrabold tabular-nums text-[#047857]">
-                          ₹{dominosApproxTotal}
-                          {hasUnpricedDominosItem ? " +" : ""}
-                        </span>
-                      </div>
-                      <p className="mt-0.5 text-xs font-semibold text-[#64748B]">
-                        Without delivery charges &amp; GST (confirmed on WhatsApp)
-                      </p>
-                    </div>
-                  )}
                   <div className="mt-1 flex items-center justify-between gap-2">
                     <span className="font-semibold text-[#475569]">Area</span>
                     <span className="font-bold text-[#0F172A]">

@@ -238,18 +238,11 @@ export function DominosMenuModal({
                       <p className="line-clamp-2 text-sm font-extrabold leading-snug text-[#0F172A]">
                         {item.name}
                       </p>
-                      <div className="mt-1.5 flex items-center justify-between gap-1.5">
-                        <span className="text-sm font-extrabold tabular-nums text-[#047857]">
-                          {item.basePrice !== null
-                            ? `Approx. ₹${Math.round(item.basePrice)}`
-                            : "Ask on WhatsApp"}
-                        </span>
-                        {searchQuery.trim() && (
-                          <span className="truncate text-xs font-semibold text-[#64748B]">
-                            {categoryName}
-                          </span>
-                        )}
-                      </div>
+                      {searchQuery.trim() && (
+                        <p className="mt-1 truncate text-xs font-semibold text-[#64748B]">
+                          {categoryName}
+                        </p>
+                      )}
                     </div>
                   </button>
                 );

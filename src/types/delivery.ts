@@ -7,8 +7,15 @@ export type BrandOption =
   | "Meesho"
   | "Mama Earth"
   | "Savana"
+  | "Cakes"
   | "Domino's"
   | "Emergency Courier Drop";
+
+export type CakeFlavour =
+  | "Black Forest"
+  | "Pineapple"
+  | "Strawberry"
+  | "Blueberry";
 
 export type OrderPaymentType = "Prepaid" | "Postpaid";
 
@@ -170,6 +177,11 @@ export const BRAND_OPTIONS: {
     hint: "Savana fashion & accessories parcel",
   },
   {
+    value: "Cakes",
+    label: "Cakes",
+    hint: "Fresh celebration & birthday cakes",
+  },
+  {
     value: "Domino's",
     label: "Domino's",
     hint: "Fresh Domino's pizza, sides, drinks & desserts",
@@ -180,6 +192,20 @@ export const BRAND_OPTIONS: {
     hint: "Priority pickup & drop for medicines, documents, keys, or urgent parcels",
   },
 ];
+
+export const CAKE_FLAVOURS: readonly CakeFlavour[] = [
+  "Black Forest",
+  "Pineapple",
+  "Strawberry",
+  "Blueberry",
+];
+
+export const ECOMMERCE_BRAND_OPTIONS = BRAND_OPTIONS.filter(
+  (opt) =>
+    opt.value !== "Cakes" &&
+    opt.value !== "Domino's" &&
+    opt.value !== "Emergency Courier Drop"
+);
 
 export const EMERGENCY_ITEM_CATEGORIES: readonly EmergencyItemCategory[] = [
   "Medicines / Medical",

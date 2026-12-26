@@ -29,6 +29,7 @@ import { DominosMenuModal } from "@/components/DominosMenuModal";
 import {
   DOMINOS_CATEGORIES,
   DOMINOS_CRUST_OPTIONS,
+  getDominosItemUnitPrice,
 } from "@/data/dominosMenu";
 import {
   BRAND_OPTIONS,
@@ -297,17 +298,37 @@ export default function HomePage() {
       const category = DOMINOS_CATEGORIES.find(
         (c) => c.id === entry.categoryId
       );
+      const selectedMeta = category?.items.find(
+        (m) => m.name === entry.itemName
+      );
+      const showSizeAndCrust =
+        Boolean(category?.hasSizeAndCrust) &&
+        !selectedMeta?.isFixedPriceFormat;
       const itemName =
         entry.itemName === CUSTOM_ITEM_VALUE
           ? entry.customItemName.trim() || "Custom Item"
           : entry.itemName;
+      const unitPrice =
+        entry.itemName === CUSTOM_ITEM_VALUE
+          ? null
+          : getDominosItemUnitPrice(
+              entry.categoryId,
+              entry.itemName,
+              entry.size,
+              entry.crust
+            );
+      const linePrice =
+        unitPrice !== null ? Math.round(unitPrice * entry.quantity) : null;
+
       return {
         id: entry.id,
         quantity: entry.quantity,
         itemName,
         size: entry.size,
-        crust: category?.hasSizeAndCrust ? entry.crust : "",
+        crust: showSizeAndCrust ? entry.crust : "",
         categoryName: category?.name ?? "Menu",
+        unitPrice,
+        linePrice,
       };
     });
   }
@@ -316,16 +337,34 @@ export default function HomePage() {
     const lines: string[] = [];
 
     if (isDominos) {
+      const resolvedItems = getResolvedDominosSummaryLines();
+      const approxSum = resolvedItems.reduce(
+        (sum, item) => sum + (item.linePrice ?? 0),
+        0
+      );
+      const hasAnyUnpriced = resolvedItems.some(
+        (item) => item.linePrice === null
+      );
+
       lines.push("*NEW DOMINO'S ORDER REQUEST*");
       lines.push("*Order From:* Domino's");
       lines.push("");
       lines.push("*Domino's Items:*");
-      getResolvedDominosSummaryLines().forEach((item, index) => {
+      resolvedItems.forEach((item, index) => {
         const crustPart = item.crust ? ` | Crust: ${item.crust}` : "";
+        const pricePart =
+          item.linePrice !== null ? ` ~ Approx. ₹${item.linePrice}` : "";
         lines.push(
-          `${index + 1}. ${item.quantity}x ${item.itemName} (${item.size}${crustPart}) [${item.categoryName}]`
+          `${index + 1}. ${item.quantity}x ${item.itemName} (${item.size}${crustPart}) [${item.categoryName}]${pricePart}`
         );
       });
+      if (approxSum > 0) {
+        lines.push(
+          `*Approx. Domino's Total:* ₹${approxSum}${
+            hasAnyUnpriced ? " + custom/unpriced item" : ""
+          } (Without delivery charges & GST)`
+        );
+      }
       if (dominosNotes.trim()) {
         lines.push(`*Extra Instructions:* ${dominosNotes.trim()}`);
       }
@@ -446,6 +485,13 @@ export default function HomePage() {
   }
 
   const resolvedDominosPreview = getResolvedDominosSummaryLines();
+  const dominosApproxTotal = resolvedDominosPreview.reduce(
+    (sum, item) => sum + (item.linePrice ?? 0),
+    0
+  );
+  const hasUnpricedDominosItem = resolvedDominosPreview.some(
+    (item) => item.linePrice === null
+  );
 
   const compactOrderPreview = isDominos
     ? `${resolvedDominosPreview
@@ -770,12 +816,25 @@ export default function HomePage() {
                                   </button>
                                 </div>
 
-                                {/* Selected Domino's Item Card with Photo */}
+                                {/* Selected Domino's Item Card with Photo & Live Approx Price */}
                                 {(() => {
                                   const selectedMeta =
                                     currentCategory.items.find(
                                       (m) => m.name === entry.itemName
                                     );
+                                  const unitPrice =
+                                    entry.itemName === CUSTOM_ITEM_VALUE
+                                      ? null
+                                      : getDominosItemUnitPrice(
+                                          entry.categoryId,
+                                          entry.itemName,
+                                          entry.size,
+                                          entry.crust
+                                        );
+                                  const linePrice =
+                                    unitPrice !== null
+                                      ? Math.round(unitPrice * entry.quantity)
+                                      : null;
                                   return (
                                     <button
                                       type="button"
@@ -801,9 +860,16 @@ export default function HomePage() {
                                               "Custom Item (Type below)"
                                             : entry.itemName}
                                         </p>
-                                        <p className="mt-0.5 text-sm font-semibold text-[#059669]">
-                                          Tap to browse photos
-                                        </p>
+                                        <div className="mt-0.5 flex flex-wrap items-center justify-between gap-1">
+                                          <span className="text-sm font-extrabold tabular-nums text-[#047857]">
+                                            {linePrice !== null
+                                              ? `Approx. ₹${linePrice}`
+                                              : "Price on WhatsApp"}
+                                          </span>
+                                          <span className="text-xs font-semibold text-[#475569]">
+                                            Tap to change
+                                          </span>
+                                        </div>
                                       </div>
                                     </button>
                                   );
@@ -837,9 +903,16 @@ export default function HomePage() {
                                           showDietaryBadge
                                           className="h-16 w-full"
                                         />
-                                        <span className="line-clamp-2 px-1.5 py-1 text-xs font-bold leading-tight text-[#0F172A]">
-                                          {menuItem.name}
-                                        </span>
+                                        <div className="flex flex-1 flex-col justify-between px-1.5 py-1">
+                                          <span className="line-clamp-2 text-xs font-bold leading-tight text-[#0F172A]">
+                                            {menuItem.name}
+                                          </span>
+                                          {menuItem.basePrice !== null && (
+                                            <span className="mt-0.5 text-xs font-extrabold tabular-nums text-[#047857]">
+                                              ₹{Math.round(menuItem.basePrice)}
+                                            </span>
+                                          )}
+                                        </div>
                                       </button>
                                     );
                                   })}
@@ -864,6 +937,11 @@ export default function HomePage() {
                                       >
                                         {menuItem.isVeg ? "🟢 " : "🔴 "}
                                         {menuItem.name}
+                                        {menuItem.basePrice !== null
+                                          ? ` (~₹${Math.round(
+                                              menuItem.basePrice
+                                            )})`
+                                          : ""}
                                       </option>
                                     )
                                   )}
@@ -888,108 +966,159 @@ export default function HomePage() {
                               )}
 
                               {/* Size + Quantity Side-by-Side to save vertical mobile space */}
-                              <div className="grid grid-cols-5 gap-2.5">
-                                <div className="col-span-3">
-                                  <label
-                                    htmlFor={`dom-size-${entry.id}`}
-                                    className="mb-1 block text-base font-bold text-[#0F172A]"
-                                  >
-                                    Size
-                                  </label>
-                                  <select
-                                    id={`dom-size-${entry.id}`}
-                                    value={entry.size}
-                                    onChange={(e) =>
-                                      updateDominosItem(entry.id, {
-                                        size: e.target.value,
-                                      })
-                                    }
-                                    className="min-h-[48px] w-full rounded-xl border-2 border-[#E2E8F0] bg-white px-2.5 py-2 text-base font-semibold text-[#0F172A] focus:border-[#059669]"
-                                  >
-                                    {currentCategory.availableSizes.map(
-                                      (sz) => (
-                                        <option key={sz} value={sz}>
-                                          {sz}
-                                        </option>
-                                      )
+                              {(() => {
+                                const selectedMeta =
+                                  currentCategory.items.find(
+                                    (m) => m.name === entry.itemName
+                                  );
+                                const showSizeAndCrust =
+                                  currentCategory.hasSizeAndCrust &&
+                                  !selectedMeta?.isFixedPriceFormat;
+                                const isLargeSize = entry.size
+                                  .toLowerCase()
+                                  .includes("large");
+
+                                return (
+                                  <>
+                                    <div className="grid grid-cols-5 gap-2.5">
+                                      <div className="col-span-3">
+                                        <label
+                                          htmlFor={`dom-size-${entry.id}`}
+                                          className="mb-1 block text-base font-bold text-[#0F172A]"
+                                        >
+                                          Size
+                                        </label>
+                                        {showSizeAndCrust ? (
+                                          <select
+                                            id={`dom-size-${entry.id}`}
+                                            value={entry.size}
+                                            onChange={(e) => {
+                                              const nextSize = e.target.value;
+                                              const nextIsLarge = nextSize
+                                                .toLowerCase()
+                                                .includes("large");
+                                              updateDominosItem(entry.id, {
+                                                size: nextSize,
+                                                ...(nextIsLarge
+                                                  ? {
+                                                      crust:
+                                                        DOMINOS_CRUST_OPTIONS[0],
+                                                    }
+                                                  : {}),
+                                              });
+                                            }}
+                                            className="min-h-[48px] w-full rounded-xl border-2 border-[#E2E8F0] bg-white px-2.5 py-2 text-base font-semibold text-[#0F172A] focus:border-[#059669]"
+                                          >
+                                            {currentCategory.availableSizes.map(
+                                              (sz) => (
+                                                <option key={sz} value={sz}>
+                                                  {sz}
+                                                </option>
+                                              )
+                                            )}
+                                          </select>
+                                        ) : (
+                                          <div className="flex min-h-[48px] items-center rounded-xl border-2 border-[#E2E8F0] bg-white px-3 py-2 text-sm font-bold text-[#475569]">
+                                            {selectedMeta?.isFixedPriceFormat &&
+                                            selectedMeta.name
+                                              .toLowerCase()
+                                              .includes("volcano")
+                                              ? "Regular Plus (Cheese Volcano)"
+                                              : currentCategory
+                                                  .availableSizes[0] ??
+                                                "Standard Pack"}
+                                          </div>
+                                        )}
+                                      </div>
+
+                                      <div className="col-span-2">
+                                        <span className="mb-1 block text-base font-bold text-[#0F172A]">
+                                          Qty
+                                        </span>
+                                        <div className="flex min-h-[48px] items-center justify-between rounded-xl border-2 border-[#E2E8F0] bg-white px-1">
+                                          <button
+                                            type="button"
+                                            aria-label="Decrease quantity"
+                                            onClick={() =>
+                                              updateDominosItem(entry.id, {
+                                                quantity: Math.max(
+                                                  1,
+                                                  entry.quantity - 1
+                                                ),
+                                              })
+                                            }
+                                            className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#F1F5F9] text-[#0F172A]"
+                                          >
+                                            <Minus
+                                              className="h-4 w-4"
+                                              aria-hidden="true"
+                                            />
+                                          </button>
+                                          <span className="text-lg font-extrabold tabular-nums text-[#0F172A]">
+                                            {entry.quantity}
+                                          </span>
+                                          <button
+                                            type="button"
+                                            aria-label="Increase quantity"
+                                            onClick={() =>
+                                              updateDominosItem(entry.id, {
+                                                quantity: Math.min(
+                                                  20,
+                                                  entry.quantity + 1
+                                                ),
+                                              })
+                                            }
+                                            className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#059669] text-white"
+                                          >
+                                            <Plus
+                                              className="h-4 w-4"
+                                              aria-hidden="true"
+                                            />
+                                          </button>
+                                        </div>
+                                      </div>
+                                    </div>
+
+                                    {showSizeAndCrust && (
+                                      <div>
+                                        <label
+                                          htmlFor={`dom-crust-${entry.id}`}
+                                          className="mb-1 block text-base font-bold text-[#0F172A]"
+                                        >
+                                          Crust
+                                        </label>
+                                        <select
+                                          id={`dom-crust-${entry.id}`}
+                                          value={
+                                            isLargeSize
+                                              ? DOMINOS_CRUST_OPTIONS[0]
+                                              : entry.crust
+                                          }
+                                          disabled={isLargeSize}
+                                          onChange={(e) =>
+                                            updateDominosItem(entry.id, {
+                                              crust: e.target.value,
+                                            })
+                                          }
+                                          className="min-h-[48px] w-full rounded-xl border-2 border-[#E2E8F0] bg-white px-3 py-2 text-base font-semibold text-[#0F172A] focus:border-[#059669] disabled:bg-[#F1F5F9] disabled:text-[#475569]"
+                                        >
+                                          {(isLargeSize
+                                            ? [DOMINOS_CRUST_OPTIONS[0]]
+                                            : DOMINOS_CRUST_OPTIONS
+                                          ).map((crustOpt) => (
+                                            <option
+                                              key={crustOpt}
+                                              value={crustOpt}
+                                            >
+                                              {crustOpt}
+                                            </option>
+                                          ))}
+                                        </select>
+                                      </div>
                                     )}
-                                  </select>
-                                </div>
-
-                                <div className="col-span-2">
-                                  <span className="mb-1 block text-base font-bold text-[#0F172A]">
-                                    Qty
-                                  </span>
-                                  <div className="flex min-h-[48px] items-center justify-between rounded-xl border-2 border-[#E2E8F0] bg-white px-1">
-                                    <button
-                                      type="button"
-                                      aria-label="Decrease quantity"
-                                      onClick={() =>
-                                        updateDominosItem(entry.id, {
-                                          quantity: Math.max(
-                                            1,
-                                            entry.quantity - 1
-                                          ),
-                                        })
-                                      }
-                                      className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#F1F5F9] text-[#0F172A]"
-                                    >
-                                      <Minus
-                                        className="h-4 w-4"
-                                        aria-hidden="true"
-                                      />
-                                    </button>
-                                    <span className="text-lg font-extrabold tabular-nums text-[#0F172A]">
-                                      {entry.quantity}
-                                    </span>
-                                    <button
-                                      type="button"
-                                      aria-label="Increase quantity"
-                                      onClick={() =>
-                                        updateDominosItem(entry.id, {
-                                          quantity: Math.min(
-                                            20,
-                                            entry.quantity + 1
-                                          ),
-                                        })
-                                      }
-                                      className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#059669] text-white"
-                                    >
-                                      <Plus
-                                        className="h-4 w-4"
-                                        aria-hidden="true"
-                                      />
-                                    </button>
-                                  </div>
-                                </div>
-                              </div>
-
-                              {currentCategory.hasSizeAndCrust && (
-                                <div>
-                                  <label
-                                    htmlFor={`dom-crust-${entry.id}`}
-                                    className="mb-1 block text-base font-bold text-[#0F172A]"
-                                  >
-                                    Crust
-                                  </label>
-                                  <select
-                                    id={`dom-crust-${entry.id}`}
-                                    value={entry.crust}
-                                    onChange={(e) =>
-                                      updateDominosItem(entry.id, {
-                                        crust: e.target.value,
-                                      })
-                                    }
-                                    className="min-h-[48px] w-full rounded-xl border-2 border-[#E2E8F0] bg-white px-3 py-2 text-base font-semibold text-[#0F172A] focus:border-[#059669]"
-                                  >
-                                    {DOMINOS_CRUST_OPTIONS.map((crustOpt) => (
-                                      <option key={crustOpt} value={crustOpt}>
-                                        {crustOpt}
-                                      </option>
-                                    ))}
-                                  </select>
-                                </div>
-                              )}
+                                  </>
+                                );
+                              })()}
                             </div>
                           </div>
                         );
@@ -1012,6 +1141,27 @@ export default function HomePage() {
                         placeholder="Extra notes (optional, e.g. oregano)"
                         className="min-h-[48px] w-full rounded-xl border-2 border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2 text-base font-medium text-[#0F172A] placeholder:text-[#64748B] focus:border-[#059669] focus:bg-white"
                       />
+
+                      {/* Live Estimated Domino's Total + Small "Without Delivery Charges" Note */}
+                      <div className="rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-3.5 py-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-base font-bold text-[#0F172A]">
+                            Approx. Domino&apos;s Total
+                          </span>
+                          <span className="text-lg font-extrabold tabular-nums text-[#047857]">
+                            {dominosApproxTotal > 0
+                              ? `₹${dominosApproxTotal}${
+                                  hasUnpricedDominosItem ? " +" : ""
+                                }`
+                              : "Confirmed on WhatsApp"}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xs font-semibold leading-snug text-[#047857]">
+                          Note: Approximate Domino&apos;s menu price only —
+                          without delivery charges &amp; GST. Exact bill
+                          confirmed on WhatsApp.
+                        </p>
+                      </div>
                     </div>
                   ) : isEmergency ? (
                     /* Emergency Courier Drop Compact Mobile Fields */
@@ -1383,7 +1533,7 @@ export default function HomePage() {
                   </div>
                 </section>
 
-                {/* Compact 3-Line Order Summary Strip */}
+                {/* Compact Order Summary Strip */}
                 <section className="rounded-2xl border border-[#E2E8F0] bg-white px-4 py-3 text-base">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-semibold text-[#475569]">Order</span>
@@ -1391,6 +1541,22 @@ export default function HomePage() {
                       {compactOrderPreview}
                     </span>
                   </div>
+                  {isDominos && dominosApproxTotal > 0 && (
+                    <div className="mt-1.5 border-t border-[#F1F5F9] pt-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-[#475569]">
+                          Approx. Menu Total
+                        </span>
+                        <span className="font-extrabold tabular-nums text-[#047857]">
+                          ₹{dominosApproxTotal}
+                          {hasUnpricedDominosItem ? " +" : ""}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-xs font-semibold text-[#64748B]">
+                        Without delivery charges &amp; GST (confirmed on WhatsApp)
+                      </p>
+                    </div>
+                  )}
                   <div className="mt-1 flex items-center justify-between gap-2">
                     <span className="font-semibold text-[#475569]">Area</span>
                     <span className="font-bold text-[#0F172A]">
